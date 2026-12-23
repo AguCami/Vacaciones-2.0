@@ -1,11 +1,9 @@
-import { app } from "../firebase";
 import type { PlanItem, Trip } from "./data";
 import { addDays, daysBetween, longDay, today } from "./dates";
+import { askGemini } from "./gemini";
 
 export interface Idea { kind: "actividad" | "comida"; title: string; date: string; time: string; place: string; search: string; notes: string }
 
-/** Si el primero no está, tarda demasiado o agotó su cupo gratis, se prueba con el siguiente. */
-const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const MAX_DAYS = 10;
 
 /** Días que todavía se pueden planear, hasta diez por pedido. */
@@ -45,36 +43,13 @@ export function cleanIdeas(raw: unknown, days: string[]): Idea[] {
 }
 
 export async function suggest(prompt: string, days: string[]): Promise<Idea[]> {
-  // Se descarga recién al pedir ideas, para que la app siga abriendo rápido.
-  const { getAI, getGenerativeModel, GoogleAIBackend, Schema } = await import("firebase/ai");
-  const ai = getAI(app, { backend: new GoogleAIBackend() });
-  const responseSchema = Schema.array({
+  const raw = await askGemini(prompt, null, (Schema) => Schema.array({
     items: Schema.object({
       properties: {
         kind: Schema.enumString({ enum: ["actividad", "comida"] }), title: Schema.string(), date: Schema.string({ description: "AAAA-MM-DD" }),
         time: Schema.string({ description: "HH:MM" }), place: Schema.string(), search: Schema.string(), notes: Schema.string(),
       },
     }),
-  });
-  let failure: unknown;
-  for (const model of models) {
-    try {
-      const m = getGenerativeModel(ai, { model, generationConfig: { responseMimeType: "application/json", responseSchema } }, { timeout: 30_000 });
-      const { response } = await m.generateContent(prompt);
-      return cleanIdeas(JSON.parse(response.text()), days);
-    } catch (error) {
-      failure = error;
-      // Pedido mal armado o servicio sin activar: con el otro modelo pasaría lo mismo.
-      if ([400, 401, 403].includes(statusOf(error) ?? 0)) break;
-    }
-  }
-  throw failure;
-}
-
-const statusOf = (error: unknown) => (error as { customErrorData?: { status?: number } })?.customErrorData?.status;
-export function explain(error: unknown): string {
-  const status = statusOf(error);
-  if (status === 429) return "Se agotaron las consultas gratis por ahora. Probá más tarde.";
-  if (status === 403 || (error as { code?: string })?.code === "api-not-enabled") return "Las ideas con Gemini todavía no están activadas en esta app.";
-  return "Gemini no respondió. Revisá la conexión y probá de nuevo.";
+  }));
+  return cleanIdeas(raw, days);
 }

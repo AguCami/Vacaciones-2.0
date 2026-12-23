@@ -498,7 +498,9 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .composer-read { padding: 0 8px 8px; font-size: 0.875rem; overflow-wrap: anywhere; }
 .composer-send { background: var(--action); color: var(--on-action); }
 .composer-send:active { background: var(--action-press); }
-.composer-send:disabled { opacity: 0.5; }
+label.composer-send { cursor: pointer; position: relative; }
+label.composer-send:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ticket-photo { width: 100%; max-height: 42dvh; object-fit: contain; border-radius: 20px; background: var(--sunk); }
 .split-row { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .split-row > span:nth-of-type(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .split .field-label { padding: 0; margin-bottom: 4px; }

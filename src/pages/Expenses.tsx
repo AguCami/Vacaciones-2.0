@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { deleteDoc, doc, setDoc } from "firebase/firestore";
-import { ArrowRight, Check, HandCoins, Plus, SendHorizontal, Wallet } from "lucide-react";
+import { ArrowRight, Camera, Check, HandCoins, Plus, SendHorizontal, Wallet } from "lucide-react";
 import { Avatar, Choice, DeleteButton, Empty, Field, Sheet, useCloseSheet } from "../components/ui";
 import { db } from "../firebase";
 import { bySent, messageId, readMessage, type Draft } from "../lib/chat";
 import { nameOf } from "../lib/data";
 import { longDay, shortDay, today } from "../lib/dates";
+import { explain } from "../lib/gemini";
 import { balances, byCurrency, currencies, currencyName, formatMoney, parseAmount, settle, splitEvenly, type Expense, type Transfer } from "../lib/money";
-import { save } from "../lib/toast";
+import { readTicket, shrinkPhoto, type Ticket } from "../lib/ticket";
+import { save, toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
 
 type Debt = Transfer & { currency: string };
@@ -16,6 +18,7 @@ export default function Expenses() {
   const { trip, expenses, me } = useTripData();
   const [view, setView] = useState<"chat" | "cuentas">("chat");
   const [editing, setEditing] = useState<Expense | "nuevo" | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [paying, setPaying] = useState<Debt | null>(null);
   const who = (uid: string) => (uid === me.uid ? "Vos" : nameOf(trip, uid));
 
@@ -42,7 +45,7 @@ export default function Expenses() {
           <p>{owed && <>Te deben <b className="plus">{owed}</b></>}{owed && owe && " · "}{owe && <>{owed ? "debés" : "Debés"} <b className="minus">{owe}</b></>}{!owed && !owe && "Estás al día"}</p>
         )}
       </div>
-      {view === "chat" ? <Chat onEdit={setEditing} /> : expenses.length === 0 ? (
+      {view === "chat" ? <Chat onEdit={setEditing} onPhoto={setPhoto} /> : expenses.length === 0 ? (
         <Empty icon={<Wallet size={32} />} title="Todavía no hay cuentas" text="Cuando anoten gastos en el chat, acá van a ver quién le debe a quién." />
       ) : (
         <>
@@ -82,6 +85,7 @@ export default function Expenses() {
           {editing !== "nuevo" && editing.kind === "pago" ? <PaymentDetail payment={editing} /> : <ExpenseForm expense={editing === "nuevo" ? undefined : editing} />}
         </Sheet>
       )}
+      {photo && <Sheet title="Foto del ticket" onClose={() => setPhoto(null)}><TicketPhoto photo={photo} /></Sheet>}
       {paying && <Sheet title="Registrar pago" onClose={() => setPaying(null)}><Pay transfer={paying} /></Sheet>}
     </main>
   );
@@ -90,7 +94,7 @@ export default function Expenses() {
 const toEnd = () => scrollTo(0, document.documentElement.scrollHeight);
 
 /** Los gastos como mensajes: a la derecha los que anotaste vos. Tocar uno lo abre para corregirlo. */
-function Chat({ onEdit }: { onEdit: (e: Expense | "nuevo") => void }) {
+function Chat({ onEdit, onPhoto }: { onEdit: (e: Expense | "nuevo") => void; onPhoto: (photo: string) => void }) {
   const { trip, expenses, me } = useTripData();
   const [text, setText] = useState("");
   const [reply, setReply] = useState<string | null>(null);
@@ -134,6 +138,15 @@ function Chat({ onEdit }: { onEdit: (e: Expense | "nuevo") => void }) {
     setReply(null);
     setSent(id);
   }
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    try {
+      onPhoto(await shrinkPhoto(file));
+    } catch (error) {
+      console.warn("Foto", error);
+      toast("No pudimos abrir esa foto. Probá con otra.");
+    }
+  }
   function summary(d: Draft) {
     const what = d.kind === "pago" ? `${who(d.paidBy)} → ${who(d.splitBetween[0])}` : d.title;
     const how = d.kind === "pago" ? "pago entre ustedes" : `${d.paidBy === me.uid ? "pagaste vos" : `pagó ${nameOf(trip, d.paidBy)}`} · ${among(d.splitBetween)}`;
@@ -148,7 +161,7 @@ function Chat({ onEdit }: { onEdit: (e: Expense | "nuevo") => void }) {
         <div className="bubble bubble-app">
           <p>Escribí el gasto como en un mensaje:</p>
           <p><b>20 usd comida en la playa 17/01</b></p>
-          <p>Si no aclarás, va en {currencyName(trip.currency).toLowerCase()}, con fecha de hoy, pagado por vos y dividido entre todos. También podés sumar “pagó…” o “entre… y…” con los nombres del grupo.</p>
+          <p>Si no aclarás, va en {currencyName(trip.currency).toLowerCase()}, con fecha de hoy, pagado por vos y dividido entre todos. También podés sumar “pagó…” o “entre… y…” con los nombres del grupo. O sacale una foto al ticket.</p>
         </div>
         {dates.map((date) => (
           <section key={date} className="chat-day">
@@ -181,23 +194,69 @@ function Chat({ onEdit }: { onEdit: (e: Expense | "nuevo") => void }) {
             value={text} onChange={(e) => { setText(e.target.value); setReply(null); }} aria-label="Escribí un gasto" placeholder="20 usd comida 17/01"
             maxLength={200} autoComplete="off" enterKeyHint="send"
           />
-          <button className="icon-btn composer-send" aria-label="Enviar" disabled={!read}><SendHorizontal size={22} /></button>
+          {read ? <button className="icon-btn composer-send" aria-label="Enviar"><SendHorizontal size={22} /></button> : (
+            <label className="icon-btn composer-send">
+              <Camera size={22} aria-hidden />
+              <input
+                type="file" accept="image/*" className="sr-only" aria-label="Sacar foto del ticket"
+                onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }}
+              />
+            </label>
+          )}
         </div>
       </form>
     </>
   );
 }
 
-function ExpenseForm({ expense }: { expense?: Expense }) {
+/** Muestra la foto antes de mandarla y, una vez leída, deja el gasto listo para revisar. */
+function TicketPhoto({ photo }: { photo: string }) {
+  const { trip } = useTripData();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  if (ticket) return <ExpenseForm ticket={ticket} />;
+
+  async function read() {
+    setBusy(true);
+    setError(null);
+    try {
+      const found = await readTicket(photo, trip, today());
+      if (found) return setTicket(found);
+      setError("No encontramos el total en la foto. Probá con otra más cerca y con buena luz, o escribí el gasto en el chat.");
+    } catch (e) {
+      console.warn("Gemini", e);
+      setError(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="sheet-body form">
+        <img className="ticket-photo" src={photo} alt="Foto elegida" />
+        <p className="muted">La foto se manda a Google, que puede usarla para mejorar sus productos. Si se ven datos personales o de una tarjeta, tapalos antes. No queda guardada en Rumbo.</p>
+        {busy && <p role="status">Puede tardar hasta un minuto. No cierres esta ventana.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+      <div className="sheet-foot">
+        <button type="button" className="btn btn-primary btn-wide" onClick={() => void read()} disabled={busy}>{busy ? "Leyendo el ticket…" : error ? "Probar de nuevo" : "Leer ticket"}</button>
+      </div>
+    </>
+  );
+}
+
+function ExpenseForm({ expense, ticket }: { expense?: Expense; ticket?: Ticket }) {
   const { trip, me } = useTripData();
   const close = useCloseSheet();
   // Quien se fue del grupo solo aparece en los gastos donde ya estaba.
   const people = [...new Set([...trip.memberIds, ...(expense ? [expense.paidBy, ...expense.splitBetween] : [])])];
-  const [title, setTitle] = useState(expense?.title ?? "");
-  const [amount, setAmount] = useState(expense ? (expense.cents / 100).toLocaleString("es-AR", { useGrouping: false, minimumFractionDigits: expense.cents % 100 ? 2 : 0 }) : "");
+  const start = expense ?? ticket;
+  const [title, setTitle] = useState(expense?.title ?? ticket?.title ?? "");
+  const [amount, setAmount] = useState(start ? (start.cents / 100).toLocaleString("es-AR", { useGrouping: false, minimumFractionDigits: start.cents % 100 ? 2 : 0 }) : "");
   const lastKey = `moneda:${trip.id}`;
-  const [currency, setCurrency] = useState(expense ? expense.currency ?? trip.currency : localStorage.getItem(lastKey) ?? trip.currency);
-  const [date, setDate] = useState(expense?.date ?? today());
+  const [currency, setCurrency] = useState(start ? start.currency ?? trip.currency : localStorage.getItem(lastKey) ?? trip.currency);
+  const [date, setDate] = useState(start?.date ?? today());
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.uid);
   const [split, setSplit] = useState(new Set(expense?.splitBetween ?? trip.memberIds));
   const [error, setError] = useState<string | null>(null);
@@ -228,6 +287,7 @@ function ExpenseForm({ expense }: { expense?: Expense }) {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
+        {ticket && <p role="status">Revisá los datos antes de agregar: Gemini puede leer mal.{ticket.guessed.length > 0 && <> <b>No se leyó bien la {ticket.guessed.join(" ni la ")}</b>: pusimos lo habitual.</>}</p>}
         <div className="amount-row">
           <Field label="Monto">
             <input

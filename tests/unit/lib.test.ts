@@ -5,6 +5,7 @@ import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
+import { cleanTicket } from "../../src/lib/ticket";
 import { sky } from "../../src/lib/weather";
 import type { PlanItem } from "../../src/lib/data";
 
@@ -96,6 +97,21 @@ describe("chat de gastos", () => {
     const e = (id: string, date: string) => ({ id, date }) as Parameters<typeof bySent>[0];
     const one = messageId(1000), two = messageId(2000);
     expect([e(two, "2027-01-02"), e("zViejo", "2027-01-02"), e(one, "2027-01-02"), e(two, "2027-01-01")].sort(bySent).map((x) => x.id)).toEqual([two, "zViejo", one, two]);
+  });
+});
+
+describe("ticket", () => {
+  const read = (raw: unknown) => cleanTicket(raw, "ARS", "2027-01-17");
+  const ok = { total: 187.45, currency: "BRL", title: " Supermercado  Angeloni ", date: "2027-01-16" };
+  it("toma lo que se leyó", () => expect(read(ok)).toEqual({ cents: 18745, currency: "BRL", title: "Supermercado Angeloni", date: "2027-01-16", guessed: [] }));
+  it("avisa lo que completó", () => {
+    expect(read({ ...ok, currency: "", date: "" })).toMatchObject({ currency: "ARS", date: "2027-01-17", guessed: ["moneda", "fecha"] });
+    expect(read({ ...ok, currency: "XXX" })).toMatchObject({ currency: "ARS", guessed: ["moneda"] });
+    for (const date of ["2027-02-31", "2027-06-01", "2017-01-16", "16/01/2027"]) expect(read({ ...ok, date })).toMatchObject({ date: "2027-01-17", guessed: ["fecha"] });
+  });
+  it("sin total no inventa un gasto", () => {
+    for (const total of [0, -5, "20", null, 1e15, NaN]) expect(read({ ...ok, total })).toBeNull();
+    expect(read(null)).toBeNull();
   });
 });
 
