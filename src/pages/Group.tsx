@@ -106,7 +106,7 @@ export default function Group() {
 }
 
 function EditTrip() {
-  const { trip } = useTripData();
+  const { trip, expenses } = useTripData();
   const close = useCloseSheet();
   const { name, place, startDate, endDate, currency } = trip;
   const initial: TripInput = { name, place, startDate, endDate, currency };
@@ -115,7 +115,7 @@ function EditTrip() {
       initial={initial} action="Guardar cambios"
       onSave={async (input) => {
         try {
-          await updateTrip(trip, input);
+          await updateTrip(trip, input, expenses);
           close();
         } catch (e) {
           console.error(e);

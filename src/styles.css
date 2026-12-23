@@ -443,6 +443,12 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 
 /* Gastos */
 
+.amount-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
+.amount-row select { flex: 1; }
+.balance-currency { margin-bottom: 6px; font-size: 1.0625rem; font-weight: 700; }
+.figure-line { display: block; }
+.figure-line + .figure-line { margin-top: 8px; }
+
 .balance > strong { display: block; margin: 2px 0 14px; font-size: 2.25rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balance > p { font-weight: 600; }
 .balance > p:has(+ dl) { margin-bottom: 14px; font-size: 1.375rem; font-weight: 700; }

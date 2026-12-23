@@ -48,6 +48,15 @@ describe("acceso", () => {
   it("no se crea un viaje a nombre de otro", () => assertFails(setDoc(doc(db("eva"), "trips/x"), trip())));
 });
 
+describe("moneda del viaje", () => {
+  it("la cambia el dueño, no el resto", async () => {
+    await assertSucceeds(join("beto", CODE));
+    await assertFails(updateDoc(doc(db("beto"), "trips/t"), { currency: "BRL" }));
+    await assertFails(updateDoc(doc(db("ana"), "trips/t"), { currency: "reales" }));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { currency: "BRL" }));
+  });
+});
+
 describe("unirse", () => {
   it("con el código correcto", async () => {
     await assertSucceeds(join("beto", CODE));
@@ -83,6 +92,9 @@ describe("contenido", () => {
   it("valida gastos", async () => {
     const e = doc(db("ana"), "trips/t/expenses/1");
     await assertSucceeds(setDoc(e, expense()));
+    await assertSucceeds(setDoc(e, expense({ currency: "USD" })));
+    await assertFails(setDoc(e, expense({ currency: "dólares" })));
+    await assertFails(setDoc(e, expense({ currency: 5 })));
     await assertFails(setDoc(e, expense({ cents: -5 })));
     await assertFails(setDoc(e, expense({ cents: 10.5 })));
     await assertFails(setDoc(e, expense({ splitBetween: ["eva"] })));

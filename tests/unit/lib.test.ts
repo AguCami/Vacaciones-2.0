@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balances, parseAmount, settle, splitEvenly } from "../../src/lib/money";
+import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { distance, farFlights, formatLeg, roadSections, wazeLink, type Stop } from "../../src/lib/geo";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
@@ -27,6 +27,14 @@ describe("gastos", () => {
     expect(Object.values(b).reduce((x, y) => x + y, 0)).toBe(0);
     const pays = settle(b).map((t) => ({ cents: t.cents, paidBy: t.from, splitBetween: [t.to] }));
     expect(Object.values(balances([...list, ...pays])).every((c) => c === 0)).toBe(true);
+  });
+  it("separa las cuentas por moneda; los gastos viejos van en la principal", () => {
+    const list = [{ id: 1, currency: "USD" }, { id: 2 }, { id: 3, currency: "BRL" }, { id: 4, currency: "ARS" }];
+    expect(byCurrency(list, "ARS").map((g) => [g.currency, g.expenses.map((e) => e.id)])).toEqual([["ARS", [2, 4]], ["BRL", [3]], ["USD", [1]]]);
+  });
+  it("cada moneda se distingue por su símbolo", () => {
+    const shown = ["ARS", "USD", "BRL", "UYU", "CLP"].map((c) => formatMoney(100000, c));
+    expect(new Set(shown).size).toBe(5);
   });
   it("sin deudas no propone pagos", () => expect(settle({ a: 0 })).toEqual([]));
 });

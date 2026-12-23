@@ -3,12 +3,20 @@ export interface Expense {
   kind: "gasto" | "pago";
   title: string;
   cents: number;
+  /** Los gastos viejos no la tienen: van en la moneda principal del viaje. */
+  currency?: string;
   paidBy: string;
   splitBetween: string[];
   date: string;
   createdBy: string;
 }
 type Split = Pick<Expense, "cents" | "paidBy" | "splitBetween">;
+
+export const currencies = [
+  ["ARS", "Peso argentino"], ["USD", "Dólar"], ["BRL", "Real"], ["EUR", "Euro"], ["UYU", "Peso uruguayo"], ["CLP", "Peso chileno"],
+  ["PYG", "Guaraní"], ["BOB", "Boliviano"], ["PEN", "Sol"], ["COP", "Peso colombiano"], ["MXN", "Peso mexicano"], ["GBP", "Libra"],
+] as const;
+export const currencyName = (code: string) => currencies.find(([c]) => c === code)?.[1] ?? code;
 
 /** Interpreta "12.500,50", "12,500.50", "12500" o "12,5" y devuelve centavos. */
 export function parseAmount(input: string): number | null {
@@ -52,6 +60,17 @@ export function balances(expenses: Split[]): Record<string, number> {
   return out;
 }
 
+/** Cada moneda lleva su propia cuenta, sin convertir. La principal va primero. */
+export function byCurrency<T extends { currency?: string }>(expenses: T[], main: string): { currency: string; expenses: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const e of expenses) {
+    const c = e.currency ?? main;
+    groups.set(c, [...(groups.get(c) ?? []), e]);
+  }
+  return [...groups].map(([currency, list]) => ({ currency, expenses: list }))
+    .sort((a, b) => Number(b.currency === main) - Number(a.currency === main) || a.currency.localeCompare(b.currency));
+}
+
 export interface Transfer { from: string; to: string; cents: number }
 
 /** Pagos para saldar: siempre el mayor deudor al mayor acreedor. */
@@ -71,9 +90,12 @@ export function settle(bal: Record<string, number>): Transfer[] {
   return out;
 }
 
+/** Su símbolo corto es "$", como el del peso argentino: van con "US$", "UYU"… para no confundirlas. */
+const sharesSign = new Set(["USD", "UYU", "CLP", "COP", "MXN"]);
+
 export function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat("es-AR", {
-    style: "currency", currency, currencyDisplay: "narrowSymbol",
+    style: "currency", currency, currencyDisplay: sharesSign.has(currency) ? "symbol" : "narrowSymbol",
     minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2,
   }).format(cents / 100);
 }

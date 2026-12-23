@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { Session } from "./auth";
+import type { Expense } from "./money";
 
 export interface Coords { lat: number | null; lon: number | null }
 export interface Place extends Coords { name: string }
@@ -109,10 +110,19 @@ export async function createTrip(me: Session, input: TripInput): Promise<string>
   return ref.id;
 }
 
-export function updateTrip(trip: Trip, input: TripInput) {
+export async function updateTrip(trip: Trip, input: TripInput, expenses: Expense[]) {
+  if (input.currency !== trip.currency) {
+    // Los gastos viejos usan la moneda del viaje: antes de cambiarla, se les anota la que tenían.
+    const old = expenses.filter((e) => !e.currency);
+    for (let i = 0; i < old.length; i += 400) {
+      const stamp = writeBatch(db);
+      old.slice(i, i + 400).forEach((e) => stamp.update(doc(db, `trips/${trip.id}/expenses`, e.id), { currency: trip.currency }));
+      await stamp.commit();
+    }
+  }
   const batch = writeBatch(db);
-  // La moneda no se cambia: los montos ya cargados no se convierten.
-  batch.update(doc(db, "trips", trip.id), { name: input.name, place: input.place, startDate: input.startDate, endDate: input.endDate });
+  const { name, place, startDate, endDate, currency } = input;
+  batch.update(doc(db, "trips", trip.id), { name, place, startDate, endDate, currency });
   batch.update(doc(db, "invites", trip.inviteCode), { tripName: input.name });
   return batch.commit();
 }

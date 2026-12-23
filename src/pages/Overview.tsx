@@ -3,7 +3,7 @@ import { ChevronRight, Share2 } from "lucide-react";
 import { Weather } from "../components/Weather";
 import { inviteLink } from "../lib/data";
 import { countdown, longDay } from "../lib/dates";
-import { balances, formatMoney } from "../lib/money";
+import { balances, byCurrency, formatMoney } from "../lib/money";
 import { kinds, nextItem, relativeDay } from "../lib/plan";
 import { share } from "../lib/share";
 import { useTripData } from "./TripLayout";
@@ -14,7 +14,9 @@ export default function Overview() {
   const { big, small } = countdown(trip.startDate, trip.endDate);
   const next = nextItem(plan);
   const NextIcon = next && kinds[next.kind].Icon;
-  const mine = balances(expenses)[me.uid] ?? 0;
+  const mine = byCurrency(expenses, trip.currency)
+    .map((g) => ({ currency: g.currency, cents: balances(g.expenses)[me.uid] ?? 0 }))
+    .filter((m) => m.cents !== 0);
   const bags = [...packing, ...personal];
   const packed = bags.filter((i) => i.done).length;
 
@@ -66,8 +68,13 @@ export default function Overview() {
         <div className="row-2">
           <Link to={`${base}/gastos`} className="card card-link">
             <span className="card-title">Tus cuentas</span>
-            <strong className={`figure ${mine > 0 ? "plus" : mine < 0 ? "minus" : ""}`}>{mine ? formatMoney(Math.abs(mine), trip.currency) : "Al día"}</strong>
-            <span className="muted">{mine > 0 ? "te deben" : mine < 0 ? "debés" : "sin deudas"}</span>
+            {mine.map(({ currency, cents }) => (
+              <span key={currency} className="figure-line">
+                <strong className={`figure ${cents > 0 ? "plus" : "minus"}`}>{formatMoney(Math.abs(cents), currency)}</strong>
+                <span className="muted">{cents > 0 ? "te deben" : "debés"}</span>
+              </span>
+            ))}
+            {mine.length === 0 && <><strong className="figure">Al día</strong><span className="muted">sin deudas</span></>}
           </Link>
           <Link to={`${base}/equipaje`} className="card card-link">
             <span className="card-title">Equipaje</span>

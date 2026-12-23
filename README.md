@@ -5,7 +5,7 @@ Web app para organizar viajes en grupo desde el teléfono: plan por día, mapa c
 - **Login** con Google o con email y contraseña. Cualquiera puede registrarse, pero a un viaje solo se entra con su link de invitación.
 - **Plan** con vuelos, alojamientos, comidas y paseos, con código de reserva y link.
 - **Mapa** con las paradas numeradas de cada día, la ruta por calles en auto o a pie, y un botón "Ir con Waze".
-- **Gastos** divididos entre quienes corresponda, con los pagos justos para quedar a mano.
+- **Gastos** divididos entre quienes corresponda, en varias monedas a la vez, con los pagos justos para quedar a mano. Cada moneda lleva su cuenta, sin convertir.
 - **Equipaje** del grupo y una lista privada por persona.
 - **Sin señal** se puede ver y cargar todo, menos el fondo del mapa. Los cambios se envían al volver la conexión.
 
