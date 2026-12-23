@@ -54,8 +54,8 @@ export default function Login() {
   return (
     <main className="login">
       <header className="login-brand">
-        <img src="/icon.svg" alt="" width={56} height={56} />
-        <h1>Vacaciones</h1>
+        <img className="logo" src="/logo.webp" alt="" width={112} height={112} />
+        <h1>Rumbo</h1>
         <p>{invited ? "Te invitaron a un viaje. Entrá o creá tu cuenta para sumarte." : "El plan, el mapa, los gastos y el equipaje del grupo, en un solo lugar."}</p>
       </header>
 

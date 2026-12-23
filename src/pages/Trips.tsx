@@ -24,7 +24,7 @@ export default function Trips() {
       <header className="topbar">
         <div className="topbar-in">
           <img src="/icon.svg" alt="" width={32} height={32} />
-          <h1 className="topbar-title">Vacaciones</h1>
+          <h1 className="topbar-title">Rumbo</h1>
           <button type="button" className="avatar-btn" onClick={() => setOpen("perfil")}><span className="sr-only">Tu cuenta</span><Avatar uid={me.uid} name={me.name} /></button>
         </div>
       </header>

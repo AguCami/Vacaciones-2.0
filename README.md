@@ -1,4 +1,4 @@
-# Vacaciones
+# Rumbo
 
 Web app para organizar viajes en grupo desde el teléfono: plan por día, mapa con rutas, gastos compartidos, equipaje y clima. Se instala desde el navegador, sin tiendas de apps.
 
