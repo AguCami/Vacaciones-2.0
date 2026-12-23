@@ -54,10 +54,7 @@ export default function Login() {
   return (
     <main className="login">
       <header className="login-brand">
-        <picture>
-          <source srcSet="/logo-claro.webp" media="(prefers-color-scheme: dark)" />
-          <img src="/logo.webp" alt="" width={112} height={112} />
-        </picture>
+        <img src="/logo.webp" alt="" width={112} height={112} />
         <h1>Rumbo</h1>
         <p>Gestión de vacaciones</p>
       </header>

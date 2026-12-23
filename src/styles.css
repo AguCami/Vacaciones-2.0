@@ -292,9 +292,10 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 /* Login: playa de papel recortado y tarjeta de vidrio */
 
 .login {
-  --text: #0f2e4a; --muted: #3f5262; --minus: #a01c15; --sunk: #ffffffa6; --line: #7e909c;
+  /* Siempre en versión clara, aunque el teléfono esté en modo oscuro. */
+  color-scheme: light; --focus: #1d5fe0; --text: #0f2e4a; --muted: #3f5262; --minus: #a01c15; --sunk: #ffffffa6; --line: #7e909c;
   --glass: #fffaf2a8; --glass-edge: #ffffffd9; --action: #1f5c70; --on-action: #fff;
-  position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; min-height: 100svh;
+  position: relative; isolation: isolate; background: #f6e7cd; display: flex; flex-direction: column; align-items: center; min-height: 100svh;
   padding: calc(12px + env(safe-area-inset-top)) 22px calc(18px + var(--safe-b)); color: var(--text); overflow: clip;
 }
 .login::before, .login::after { content: ""; position: fixed; inset: 0; z-index: -1; }
@@ -328,13 +329,6 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .login-links > :only-child { margin: 0 auto; }
 @keyframes login-up { from { opacity: 0; transform: translateY(24px); } }
 @keyframes login-bg { from { transform: scale(1.08); } }
-@media (prefers-color-scheme: dark) {
-  .login {
-    --text: #f4f1ea; --muted: #c3d0da; --minus: #ffaaa3; --sunk: #06172799; --line: #6d879b;
-    --glass: #0c2338b8; --glass-edge: #ffffff30; --action: var(--accent); --on-action: var(--ink);
-  }
-  .login::before { background: linear-gradient(#1f4163, #1f4163), url("/fondo.webp") center / cover; background-blend-mode: multiply; }
-}
 @media (min-width: 700px) { .login { justify-content: center; } .login-card { margin-bottom: 0; } }
 @media (prefers-reduced-motion: reduce) { .login::before, .login-brand, .login-card { animation: none; } }
 
