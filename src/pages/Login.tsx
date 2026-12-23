@@ -5,7 +5,7 @@ import { authMessage, resetPassword, signIn, signInGoogle, signUp, useAuth } fro
 import { Field } from "../components/ui";
 
 type View = "entrar" | "crear" | "recuperar";
-const titles: Record<View, string> = { entrar: "Entrá a tu cuenta", crear: "Creá tu cuenta", recuperar: "Recuperá tu contraseña" };
+const titles: Record<View, string> = { entrar: "Iniciar sesión", crear: "Crear cuenta", recuperar: "Recuperar contraseña" };
 
 export default function Login() {
   const { refresh } = useAuth();
@@ -54,22 +54,17 @@ export default function Login() {
   return (
     <main className="login">
       <header className="login-brand">
-        <img className="logo" src="/logo.webp" alt="" width={112} height={112} />
+        <picture>
+          <source srcSet="/logo-claro.webp" media="(prefers-color-scheme: dark)" />
+          <img src="/logo.webp" alt="" width={112} height={112} />
+        </picture>
         <h1>Rumbo</h1>
-        <p>{invited ? "Te invitaron a un viaje. Entrá o creá tu cuenta para sumarte." : "El plan, el mapa, los gastos y el equipaje del grupo, en un solo lugar."}</p>
+        <p>Gestión de vacaciones</p>
       </header>
 
       <section className="login-card">
         <h2>{titles[view]}</h2>
-        {view !== "recuperar" && (
-          <>
-            <button type="button" className="btn btn-wide btn-google" disabled={busy} onClick={() => attempt(signInGoogle)}>
-              <GoogleLogo /> Continuar con Google
-            </button>
-            <p className="or"><span>o con tu email</span></p>
-          </>
-        )}
-
+        {invited && view !== "recuperar" && <p className="login-invite">Te invitaron a un viaje. Entrá o creá tu cuenta para sumarte.</p>}
         {sent ? (
           <p role="status">Si hay una cuenta con ese email, en unos minutos te llega un link para elegir otra contraseña. Mirá también en correo no deseado.</p>
         ) : (
@@ -105,10 +100,19 @@ export default function Login() {
           </form>
         )}
 
+        {view !== "recuperar" && (
+          <>
+            <p className="or"><span>o entrá con</span></p>
+            <button type="button" className="btn btn-wide btn-google" disabled={busy} onClick={() => attempt(signInGoogle)}>
+              <GoogleLogo /> Google
+            </button>
+          </>
+        )}
+
         <nav className="login-links">
           {view === "entrar" && <button type="button" className="link-btn" onClick={() => go("recuperar")}>Olvidé mi contraseña</button>}
           {view === "entrar"
-            ? <button type="button" className="link-btn" onClick={() => go("crear")}>Crear una cuenta nueva</button>
+            ? <button type="button" className="link-btn" onClick={() => go("crear")}>Crear cuenta</button>
             : <button type="button" className="link-btn" onClick={() => go("entrar")}>Ya tengo cuenta</button>}
         </nav>
       </section>

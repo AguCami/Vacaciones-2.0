@@ -20,7 +20,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icon.svg", "apple-touch-icon.png", "logo.webp"],
+      includeAssets: ["icon.svg", "apple-touch-icon.png", "logo.webp", "logo-claro.webp", "fondo.webp"],
       manifest: {
         name: "Rumbo",
         short_name: "Rumbo",
@@ -28,7 +28,7 @@ export default defineConfig({
         lang: "es",
         display: "standalone",
         start_url: "/",
-        background_color: "#f3f4f6",
+        background_color: "#0f2e4a",
         theme_color: "#0f2e4a",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },

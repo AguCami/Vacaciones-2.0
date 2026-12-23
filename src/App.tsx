@@ -26,7 +26,7 @@ export default function App() {
       </main>
     );
   }
-  if (loading) return <div className="splash"><img className="logo" src="/logo.webp" alt="Cargando Rumbo" width={96} height={96} /></div>;
+  if (loading) return <div className="splash"><img src="/logo-claro.webp" alt="Cargando Rumbo" width={128} height={128} /></div>;
   return (
     <>
       <OfflineBar />
