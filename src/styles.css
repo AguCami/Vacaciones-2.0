@@ -400,6 +400,13 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .stop-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px 68px; }
 .stop-actions .mini { max-width: 100%; }
 
+.ideas { margin-top: 20px !important; }
+.idea { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; cursor: pointer; }
+.idea + .idea { border-top: 1px solid var(--line); }
+.idea strong svg { vertical-align: -2px; color: var(--action); }
+.idea:has(input:not(:checked)) .stop-text { opacity: 0.8; }
+.ideas-note { font-size: 0.875rem; }
+
 /* Mapa */
 
 .shell:has(.map-page) { height: 100dvh; min-height: 0; }

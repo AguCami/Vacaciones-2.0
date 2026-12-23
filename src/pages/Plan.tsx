@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { CalendarDays, Copy, ExternalLink, MapPin, Navigation, Plus } from "lucide-react";
+import { CalendarDays, Copy, ExternalLink, MapPin, Navigation, Plus, Sparkles } from "lucide-react";
+import { IdeasSheet } from "../components/IdeasSheet";
 import { PlanSheet } from "../components/PlanForm";
 import { Choice, Empty } from "../components/ui";
 import type { PlanItem } from "../lib/data";
 import { longDay } from "../lib/dates";
 import { hasPlace, wazeLink } from "../lib/geo";
 import { dayNumber, isBooking, kinds } from "../lib/plan";
+import { openDays } from "../lib/ideas";
 import { copy } from "../lib/share";
 import { useTripData } from "./TripLayout";
 
@@ -13,6 +15,10 @@ export default function Plan() {
   const { trip, plan } = useTripData();
   const [view, setView] = useState<"todo" | "reservas">("todo");
   const [editing, setEditing] = useState<PlanItem | "nuevo" | null>(null);
+  const [ideas, setIdeas] = useState(false);
+  const askIdeas = openDays(trip).length > 0 && (
+    <button type="button" className="btn" onClick={() => setIdeas(true)}><Sparkles size={20} aria-hidden /> Pedir ideas a Gemini</button>
+  );
   const shown = view === "todo" ? plan : plan.filter(isBooking);
   const days = groupByDate(shown);
 
@@ -22,7 +28,7 @@ export default function Plan() {
         <Choice label="Qué mostrar" value={view} onChange={setView} options={[{ value: "todo", label: "Todo" }, { value: "reservas", label: "Reservas" }]} />
       )}
       {plan.length === 0 && (
-        <Empty icon={<CalendarDays size={32} />} title="Armen el plan" text="Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa." />
+        <Empty icon={<CalendarDays size={32} />} title="Armen el plan" text="Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa.">{askIdeas}</Empty>
       )}
       {plan.length > 0 && shown.length === 0 && <p className="muted">Todavía no hay reservas cargadas.</p>}
 
@@ -35,8 +41,11 @@ export default function Plan() {
         </section>
       ))}
 
+      {plan.length > 0 && view === "todo" && askIdeas}
+
       <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden /> Agregar</button>
       {editing && <PlanSheet item={editing === "nuevo" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {ideas && <IdeasSheet onClose={() => setIdeas(false)} />}
     </main>
   );
 }

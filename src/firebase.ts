@@ -19,7 +19,7 @@ const config = emulators
 /** Falso cuando se publicó sin completar .env.production: la app lo avisa en pantalla. */
 export const configured = Object.values(config).every(Boolean);
 
-const app = initializeApp(configured ? config : { apiKey: "sin-configurar", projectId: "sin-configurar" });
+export const app = initializeApp(configured ? config : { apiKey: "sin-configurar", projectId: "sin-configurar" });
 
 export const auth = getAuth(app);
 auth.languageCode = "es";

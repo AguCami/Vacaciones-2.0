@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
+import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
 import { sky } from "../../src/lib/weather";
 import type { PlanItem } from "../../src/lib/data";
@@ -95,6 +96,30 @@ describe("plan", () => {
 describe("clima", () => {
   it.each([[0, "sol"], [2, "algo"], [3, "nublado"], [45, "niebla"], [53, "llovizna"], [63, "lluvia"], [75, "nieve"], [81, "lluvia"], [86, "nieve"], [95, "tormenta"]])(
     "código %i", (code, s) => expect(sky(code).sky).toBe(s));
+});
+
+describe("ideas", () => {
+  const trip = { startDate: "2027-01-10", endDate: "2027-01-30", place: { name: "Bombinhas, Brasil", lat: null, lon: null } };
+  it("ofrece hasta diez días, desde hoy", () => {
+    expect(openDays(trip, "2026-12-01")).toHaveLength(10);
+    expect(openDays(trip, "2027-01-29")).toEqual(["2027-01-29", "2027-01-30"]);
+    expect(openDays(trip, "2027-02-01")).toEqual([]);
+  });
+  it("no manda datos de las reservas", () => {
+    const item = { kind: "alojamiento", date: "2027-01-10", time: "14:00", title: "Hotel secreto", code: "XK4T9Q", notes: "de Ana" } as PlanItem;
+    const text = ideasPrompt(trip, ["2027-01-10"], "playa", [item]);
+    expect(text).toContain("2027-01-10 14:00: alojamiento");
+    expect(text).not.toMatch(/secreto|XK4T9Q|Ana/);
+  });
+  it("descarta lo que la app no puede guardar", () => {
+    const ok = { kind: "comida", title: "Cena", date: "2027-01-10", time: "21:00", place: "Centro", search: "Centro", notes: "" };
+    const out = cleanIdeas([ok, { ...ok, date: "2028-01-01" }, { ...ok, title: " " }, null, { ...ok, kind: "otro", time: "25:99", title: "x".repeat(300) }], ["2027-01-10"]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual(ok);
+    expect(out[1]).toMatchObject({ kind: "actividad", time: "" });
+    expect(out[1].title).toHaveLength(100);
+    expect(cleanIdeas({ error: 1 }, ["2027-01-10"])).toEqual([]);
+  });
 });
 
 describe("destino", () => {
