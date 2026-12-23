@@ -27,8 +27,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # Publica solo la app. Las reglas de Firestore se publican aparte.
-      - name: Publicar en Firebase Hosting
+      # Primero las reglas: si fallan, la app no se publica y sigue la versión anterior.
+      - name: Publicar en Firebase
         env:
           CLAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase.json
@@ -38,4 +38,5 @@ jobs:
             exit 1
           fi
           printf '%s' "$CLAVE" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx firebase deploy --only firestore:rules --project vacaciones-4d7c6 --non-interactive
           npx firebase deploy --only hosting --project vacaciones-4d7c6 --non-interactive
