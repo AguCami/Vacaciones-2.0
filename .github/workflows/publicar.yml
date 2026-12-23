@@ -1,0 +1,41 @@
+name: Publicar
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Una publicación por vez, en orden.
+concurrency: publicar
+
+jobs:
+  publicar:
+    # Solo desde la rama principal, se llame como se llame.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Publica solo la app. Las reglas de Firestore se publican aparte.
+      - name: Publicar en Firebase Hosting
+        env:
+          CLAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase.json
+        run: |
+          if [ -z "$CLAVE" ]; then
+            echo "::error::Falta el secret FIREBASE_SERVICE_ACCOUNT en Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$CLAVE" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx firebase deploy --only hosting --project vacaciones-4d7c6 --non-interactive
