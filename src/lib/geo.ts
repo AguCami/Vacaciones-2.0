@@ -25,13 +25,21 @@ export const searchCities: Search = async (q, _near, signal) => {
  * consultas, y Nominatim prohíbe buscar con cada letra: se llama solo al tocar "Buscar".
  */
 export const searchPlaces: Search = async (q, near, signal) => {
+  let answered = false;
   try {
     const found = await nominatim(q, near, signal);
     if (found.length) return found;
+    answered = true;
   } catch (error) {
     if (signal.aborted) throw error;
   }
-  return photon(q, near, signal);
+  try {
+    return await photon(q, near, signal);
+  } catch (error) {
+    // Alcanza con que uno haya contestado que no existe.
+    if (answered && !signal.aborted) return [];
+    throw error;
+  }
 };
 
 async function photon(q: string, near: Point | null, signal: AbortSignal): Promise<Found[]> {
@@ -50,13 +58,18 @@ async function photon(q: string, near: Point | null, signal: AbortSignal): Promi
 }
 
 async function nominatim(q: string, near: Point | null, signal: AbortSignal): Promise<Found[]> {
-  const params = new URLSearchParams({ q, format: "jsonv2", limit: "6", "accept-language": "es" });
+  const params = new URLSearchParams({ q, format: "jsonv2", addressdetails: "1", limit: "10", "accept-language": "es" });
   if (near) params.set("viewbox", [near.lon - 1, near.lat + 1, near.lon + 1, near.lat - 1].join(","));
-  const list = await getJson(`https://nominatim.openstreetmap.org/search?${params}`, signal);
-  return list.map((r: Record<string, string>) => {
-    const [first, ...rest] = r.display_name.split(", ");
-    return { name: r.name || first, detail: rest.join(", "), lat: Number(r.lat), lon: Number(r.lon) };
+  const list: any[] = await getJson(`https://nominatim.openstreetmap.org/search?${params}`, signal);
+  const found = list.map((r) => {
+    const a = r.address ?? {};
+    const street = [a.road, a.house_number].filter(Boolean).join(" ");
+    const name = r.name || street || r.display_name.split(", ")[0];
+    const detail = join(name === street ? "" : street, a.city ?? a.town ?? a.village ?? a.municipality, a.state, a.country);
+    return { name, detail, lat: Number(r.lat), lon: Number(r.lon) };
   });
+  // Un mismo lugar suele venir varias veces: la entrada, el edificio, la parada.
+  return found.filter((f, i) => found.findIndex((g) => g.name === f.name && g.detail === f.detail) === i).slice(0, 6);
 }
 
 /* Rutas */

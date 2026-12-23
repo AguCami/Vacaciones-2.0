@@ -406,7 +406,7 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .map.leaflet-container .leaflet-control-attribution a { color: inherit; }
 @media (prefers-color-scheme: dark) {
   /* Los mapas de OpenStreetMap son claros: se invierten y se recuperan los tonos. */
-  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.7); }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(1.15) contrast(0.85) saturate(0.6); }
 }
 .picker { position: relative; flex: 1; min-height: 0; }
 .picker-pin { position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -92%); fill: #ffcb05; color: #16181d; pointer-events: none; }
