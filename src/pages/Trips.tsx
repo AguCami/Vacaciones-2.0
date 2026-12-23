@@ -19,21 +19,29 @@ export default function Trips() {
   const next = trips.filter((t) => t.endDate >= now);
   const past = trips.filter((t) => t.endDate < now).reverse();
 
+  const actions = (
+    <div className="actions actions-stack">
+      <button type="button" className="btn btn-primary" onClick={() => setOpen("nuevo")}><Plus size={20} aria-hidden /> Crear viaje</button>
+      <button type="button" className="btn" onClick={() => setOpen("codigo")}><Ticket size={20} aria-hidden /> Tengo una invitación</button>
+    </div>
+  );
+
   return (
     <>
-      <header className="topbar">
-        <div className="topbar-in">
-          <img src="/icon.svg" alt="" width={32} height={32} />
-          <h1 className="topbar-title">Rumbo</h1>
-          <button type="button" className="avatar-btn" onClick={() => setOpen("perfil")}><span className="sr-only">Tu cuenta</span><Avatar uid={me.uid} name={me.name} /></button>
-        </div>
+      <header className="home-bar">
+        <img src="/logo.webp" alt="" width={96} height={96} />
+        <h1>Rumbo</h1>
+        <button type="button" className="avatar-btn" onClick={() => setOpen("perfil")}><span className="sr-only">Tu cuenta</span><Avatar uid={me.uid} name={me.name} /></button>
       </header>
 
       <main className="page">
         {status === "loading" && <Loading />}
-        {status === "error" && <p className="error" role="alert">No pudimos cargar tus viajes. Revisá la conexión y volvé a abrir la app.</p>}
+        {status === "error" && <p className="card error" role="alert">No pudimos cargar tus viajes. Revisá la conexión y volvé a abrir la app.</p>}
         {status === "ready" && trips.length === 0 && (
-          <Empty icon={<Plane size={32} />} title="Tu primer viaje" text="Creá uno e invitá al grupo con un link, o sumate a uno que ya exista." />
+          <section className="glass">
+            <Empty icon={<Plane size={32} />} title="Tu primer viaje" text="Creá uno e invitá al grupo con un link, o sumate a uno que ya exista." />
+            {actions}
+          </section>
         )}
         {next.length > 0 && (
           <section className="stack">
@@ -41,12 +49,7 @@ export default function Trips() {
             {next.map((t) => <TripTicket key={t.id} trip={t} />)}
           </section>
         )}
-        {status === "ready" && (
-          <div className="actions actions-stack">
-            <button type="button" className="btn btn-primary" onClick={() => setOpen("nuevo")}><Plus size={20} aria-hidden /> Crear viaje</button>
-            <button type="button" className="btn" onClick={() => setOpen("codigo")}><Ticket size={20} aria-hidden /> Tengo una invitación</button>
-          </div>
-        )}
+        {status === "ready" && trips.length > 0 && actions}
         {past.length > 0 && (
           <section className="stack">
             <h2 className="section">Anteriores</h2>

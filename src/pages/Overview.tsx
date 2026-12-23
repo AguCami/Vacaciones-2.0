@@ -21,11 +21,15 @@ export default function Overview() {
   return (
     <main>
       <section className="board">
-        <p className="board-place">{trip.place.name}</p>
-        <p className="flaps" aria-hidden>
-          {[...big].map((c, i) => (c === " " ? <span key={i} className="flap-gap" /> : <span key={i} className="flap">{c}</span>))}
-        </p>
-        <p className="board-label"><span className="sr-only">{big} </span>{small}</p>
+        <div className="board-beach">
+          <div className="glass">
+            <p className="board-place">{trip.place.name}</p>
+            <p className="flaps" aria-hidden>
+              {[...big].map((c, i) => (c === " " ? <span key={i} className="flap-gap" /> : <span key={i} className="flap">{c}</span>))}
+            </p>
+            <p className="board-label"><span className="sr-only">{big} </span>{small}</p>
+          </div>
+        </div>
       </section>
 
       <div className="page">
