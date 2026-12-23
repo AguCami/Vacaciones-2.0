@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
+import { bySent, messageId, readMessage } from "../../src/lib/chat";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
@@ -38,6 +39,64 @@ describe("gastos", () => {
     expect(new Set(shown).size).toBe(5);
   });
   it("sin deudas no propone pagos", () => expect(settle({ a: 0 })).toEqual([]));
+});
+
+describe("chat de gastos", () => {
+  const trip = {
+    currency: "ARS", startDate: "2027-01-10", endDate: "2027-01-25", memberIds: ["a", "b", "c"],
+    members: { a: { name: "Ana Pérez" }, b: { name: "Beto Gómez" }, c: { name: "José" }, d: { name: "Se fue" } },
+  };
+  const read = (text: string, t = trip) => {
+    const d = readMessage(text, t, "a", "2026-12-23");
+    return "missing" in d ? d.missing : [d.cents / 100, d.currency, d.title, d.date, d.paidBy, d.splitBetween.join("")].join(" | ");
+  };
+  it.each([
+    ["20 usd comida en la playa 17/01", "20 | USD | Comida en la playa | 2027-01-17 | a | abc"],
+    ["Comida en la playa US$20 17/1", "20 | USD | Comida en la playa | 2027-01-17 | a | abc"],
+    ["gasté 3000 en nafta", "3000 | ARS | Nafta | 2026-12-23 | a | abc"],
+    ["15 mil pesos súper ayer", "15000 | ARS | Súper | 2026-12-22 | a | abc"],
+    ["15k peaje", "15000 | ARS | Peaje | 2026-12-23 | a | abc"],
+    ["1,5 lucas helado", "1500 | ARS | Helado | 2026-12-23 | a | abc"],
+    ["2 cervezas 3000", "3000 | ARS | 2 cervezas | 2026-12-23 | a | abc"],
+    ["hotel 300 noches 40 dólares", "40 | USD | Hotel 300 noches | 2026-12-23 | a | abc"],
+    ["150,50 reales farmacia el 18 de enero", "150.5 | BRL | Farmacia | 2027-01-18 | a | abc"],
+    ["R$ 1.250,90 alquiler de sombrilla", "1250.9 | BRL | Alquiler de sombrilla | 2026-12-23 | a | abc"],
+    ["$ 4500 taxi pagó Beto", "4500 | ARS | Taxi | 2026-12-23 | b | abc"],
+    ["José pagó 60 usd excursión entre Ana y José 12-01-2027", "60 | USD | Excursión | 2027-01-12 | c | ac"],
+    ["cena 80 usd entre yo, beto", "80 | USD | Cena | 2026-12-23 | a | ab"],
+    ["pago estacionamiento 500", "500 | ARS | Pago estacionamiento | 2026-12-23 | a | abc"],
+    ["taxi 900 pagó Carlos", "900 | ARS | Taxi pagó Carlos | 2026-12-23 | a | abc"],
+    ["regalo entre amigos 700", "700 | ARS | Regalo entre amigos | 2026-12-23 | a | abc"],
+    ["1/2 kilo de helado 9000", "9000 | ARS | 1/2 kilo de helado | 2026-12-23 | a | abc"],
+    ["agua 800 31/02", "800 | ARS | Agua 31/02 | 2026-12-23 | a | abc"],
+    ["500 nafta 28/12", "500 | ARS | Nafta | 2026-12-28 | a | abc"],
+    ["realmente rico 700", "700 | ARS | Realmente rico | 2026-12-23 | a | abc"],
+  ])("%s", (text, out) => expect(read(text)).toBe(out));
+  it("un pago entre dos salda la deuda, no se divide", () => {
+    expect(readMessage("le pagué 50 usd a Beto", trip, "a", "2026-12-23")).toMatchObject({ kind: "pago", cents: 5000, currency: "USD", paidBy: "a", splitBetween: ["b"] });
+    expect(readMessage("Beto me pagó 3000", trip, "a", "2026-12-23")).toMatchObject({ kind: "pago", paidBy: "b", splitBetween: ["a"] });
+  });
+  it("pregunta lo que falta en vez de inventarlo", () => {
+    expect(read("comida en la playa")).toBe("monto");
+    expect(read("comida 17/01")).toBe("monto");
+    expect(read("20 usd")).toBe("titulo");
+    expect(read("20 usd 17/01 pagó Beto")).toBe("titulo");
+  });
+  it("no adivina entre dos personas con el mismo nombre", () => {
+    const twins = { ...trip, members: { ...trip.members, c: { name: "Beto Ruiz" } } };
+    expect(read("taxi 900 pagó Beto", twins)).toContain("Taxi pagó Beto | 2026-12-23 | a");
+    expect(read("taxi 900 pagó Beto Ruiz", twins)).toContain("Taxi | 2026-12-23 | c");
+  });
+  it("pesos son los del viaje, o argentinos si el viaje va en otra moneda", () => {
+    expect(read("taxi 900 pesos", { ...trip, currency: "UYU" })).toContain("UYU");
+    expect(read("taxi 900 pesos", { ...trip, currency: "BRL" })).toContain("ARS");
+    expect(read("taxi 900", { ...trip, currency: "BRL" })).toContain("BRL");
+  });
+  it("ordena por día y por envío; los viejos van antes", () => {
+    const e = (id: string, date: string) => ({ id, date }) as Parameters<typeof bySent>[0];
+    const one = messageId(1000), two = messageId(2000);
+    expect([e(two, "2027-01-02"), e("zViejo", "2027-01-02"), e(one, "2027-01-02"), e(two, "2027-01-01")].sort(bySent).map((x) => x.id)).toEqual([two, "zViejo", one, two]);
+  });
 });
 
 describe("fechas", () => {

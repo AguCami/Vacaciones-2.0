@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
-import { addDoc, collection, deleteDoc, doc, setDoc } from "firebase/firestore";
-import { ArrowRight, Check, HandCoins, Plus, Wallet } from "lucide-react";
-import { Avatar, DeleteButton, Empty, Field, Sheet, useCloseSheet } from "../components/ui";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { deleteDoc, doc, setDoc } from "firebase/firestore";
+import { ArrowRight, Check, HandCoins, Plus, SendHorizontal, Wallet } from "lucide-react";
+import { Avatar, Choice, DeleteButton, Empty, Field, Sheet, useCloseSheet } from "../components/ui";
 import { db } from "../firebase";
+import { bySent, messageId, readMessage, type Draft } from "../lib/chat";
 import { nameOf } from "../lib/data";
-import { longDay, today } from "../lib/dates";
+import { longDay, shortDay, today } from "../lib/dates";
 import { balances, byCurrency, currencies, currencyName, formatMoney, parseAmount, settle, splitEvenly, type Expense, type Transfer } from "../lib/money";
 import { save } from "../lib/toast";
 import { useTripData } from "./TripLayout";
@@ -13,6 +14,7 @@ type Debt = Transfer & { currency: string };
 
 export default function Expenses() {
   const { trip, expenses, me } = useTripData();
+  const [view, setView] = useState<"chat" | "cuentas">("chat");
   const [editing, setEditing] = useState<Expense | "nuevo" | null>(null);
   const [paying, setPaying] = useState<Debt | null>(null);
   const who = (uid: string) => (uid === me.uid ? "Vos" : nameOf(trip, uid));
@@ -29,13 +31,19 @@ export default function Expenses() {
     };
   });
   const debts = accounts.flatMap((a) => a.debts);
-  const sorted = [...expenses].sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-  const dates = [...new Set(sorted.map((e) => e.date))];
+  const owed = accounts.filter((a) => a.mine > 0).map((a) => formatMoney(a.mine, a.currency)).join(" y ");
+  const owe = accounts.filter((a) => a.mine < 0).map((a) => formatMoney(-a.mine, a.currency)).join(" y ");
 
   return (
-    <main className="page page-fab">
-      {expenses.length === 0 ? (
-        <Empty icon={<Wallet size={32} />} title="Anoten los gastos" text="Cada uno carga lo que pagó y la app calcula quién le debe a quién." />
+    <main className={`page${view === "chat" ? " page-chat" : ""}`}>
+      <div className="chat-head">
+        <Choice label="Qué mostrar" value={view} onChange={setView} options={[{ value: "chat", label: "Chat" }, { value: "cuentas", label: "Cuentas" }]} />
+        {view === "chat" && expenses.length > 0 && (
+          <p>{owed && <>Te deben <b className="plus">{owed}</b></>}{owed && owe && " · "}{owe && <>{owed ? "debés" : "Debés"} <b className="minus">{owe}</b></>}{!owed && !owe && "Estás al día"}</p>
+        )}
+      </div>
+      {view === "chat" ? <Chat onEdit={setEditing} /> : expenses.length === 0 ? (
+        <Empty icon={<Wallet size={32} />} title="Todavía no hay cuentas" text="Cuando anoten gastos en el chat, acá van a ver quién le debe a quién." />
       ) : (
         <>
           {accounts.map(({ currency, mine, total, myPart }) => (
@@ -66,30 +74,9 @@ export default function Expenses() {
               </ul>
             </section>
           )}
-
-          {dates.map((date) => (
-            <section key={date} className="day">
-              <h2 className="day-head">{longDay(date)}</h2>
-              <ul className="list">
-                {sorted.filter((e) => e.date === date).map((e) => (
-                  <li key={e.id}>
-                    <button type="button" className="expense" onClick={() => setEditing(e)}>
-                      {e.kind === "pago" ? <span className="kind"><HandCoins size={20} aria-hidden /></span> : <Avatar uid={e.paidBy} name={nameOf(trip, e.paidBy)} />}
-                      <span className="expense-text">
-                        <strong>{e.kind === "pago" ? `${who(e.paidBy)} → ${who(e.splitBetween[0])}` : e.title}</strong>
-                        <small>{e.kind === "pago" ? "Pago entre ustedes" : `${e.paidBy === me.uid ? "Pagaste vos" : `Pagó ${nameOf(trip, e.paidBy)}`} · entre ${e.splitBetween.length}`}</small>
-                      </span>
-                      <span className="expense-amount">{formatMoney(e.cents, e.currency ?? trip.currency)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
         </>
       )}
 
-      <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden /> Agregar gasto</button>
       {editing && (
         <Sheet title={editing === "nuevo" ? "Agregar gasto" : editing.kind === "pago" ? "Pago" : "Editar gasto"} onClose={() => setEditing(null)}>
           {editing !== "nuevo" && editing.kind === "pago" ? <PaymentDetail payment={editing} /> : <ExpenseForm expense={editing === "nuevo" ? undefined : editing} />}
@@ -97,6 +84,107 @@ export default function Expenses() {
       )}
       {paying && <Sheet title="Registrar pago" onClose={() => setPaying(null)}><Pay transfer={paying} /></Sheet>}
     </main>
+  );
+}
+
+const toEnd = () => scrollTo(0, document.documentElement.scrollHeight);
+
+/** Los gastos como mensajes: a la derecha los que anotaste vos. Tocar uno lo abre para corregirlo. */
+function Chat({ onEdit }: { onEdit: (e: Expense | "nuevo") => void }) {
+  const { trip, expenses, me } = useTripData();
+  const [text, setText] = useState("");
+  const [reply, setReply] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const atEnd = useRef(true);
+  const who = (uid: string) => (uid === me.uid ? "Vos" : nameOf(trip, uid));
+  const sorted = [...expenses].sort(bySent);
+  const dates = [...new Set(sorted.map((e) => e.date))];
+  const read = text.trim() ? readMessage(text, trip, me.uid, today()) : null;
+
+  // Como en cualquier chat: abre en lo último y, si uno está ahí, sigue ahí cuando llega algo o se abre el teclado.
+  useEffect(() => {
+    let last = scrollY;
+    const onScroll = () => {
+      // Si creció la lista mientras bajaba, sigue al final: solo deja de estarlo al subir.
+      if (document.documentElement.scrollHeight - innerHeight - scrollY < 60) atEnd.current = true;
+      else if (scrollY < last) atEnd.current = false;
+      last = scrollY;
+    };
+    const onResize = () => { if (atEnd.current) toEnd(); };
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", onResize);
+    return () => { removeEventListener("scroll", onScroll); removeEventListener("resize", onResize); };
+  }, []);
+  useLayoutEffect(() => { if (atEnd.current) toEnd(); }, [expenses]);
+  useEffect(() => { if (reply) toEnd(); }, [reply]);
+  // El mensaje aparece un instante después de mandarlo: se lo muestra una sola vez, recién cuando está en la lista.
+  const arrived = sent !== null && expenses.some((e) => e.id === sent);
+  useEffect(() => { if (arrived && sent) document.getElementById(sent)?.scrollIntoView({ block: "center" }); }, [arrived, sent]);
+
+  function send(e: FormEvent) {
+    e.preventDefault();
+    if (!read) return;
+    if ("missing" in read) {
+      return setReply(read.missing === "monto" ? "¿Cuánto fue? Sumá el monto al mensaje, por ejemplo “20 usd”." : "¿En qué fue? Sumalo al mensaje, por ejemplo “comida en la playa”.");
+    }
+    const id = messageId();
+    const data: Omit<Expense, "id"> = { ...read, createdBy: me.uid };
+    save(setDoc(doc(db, `trips/${trip.id}/expenses`, id), data));
+    setText("");
+    setReply(null);
+    setSent(id);
+  }
+  function summary(d: Draft) {
+    const what = d.kind === "pago" ? `${who(d.paidBy)} → ${who(d.splitBetween[0])}` : d.title;
+    const how = d.kind === "pago" ? "pago entre ustedes" : `${d.paidBy === me.uid ? "pagaste vos" : `pagó ${nameOf(trip, d.paidBy)}`} · ${among(d.splitBetween)}`;
+    return <><b>{formatMoney(d.cents, d.currency)}</b> · {what} · {shortDay(d.date)} · {how}</>;
+  }
+  const among = (ids: string[]) =>
+    ids.length === 1 ? (ids[0] === me.uid ? "solo para vos" : `solo para ${nameOf(trip, ids[0])}`) : ids.length === trip.memberIds.length ? "entre todos" : `entre ${ids.length}`;
+
+  return (
+    <>
+      <div className="chat">
+        <div className="bubble bubble-app">
+          <p>Escribí el gasto como en un mensaje:</p>
+          <p><b>20 usd comida en la playa 17/01</b></p>
+          <p>Si no aclarás, va en {currencyName(trip.currency).toLowerCase()}, con fecha de hoy, pagado por vos y dividido entre todos. También podés sumar “pagó…” o “entre… y…” con los nombres del grupo.</p>
+        </div>
+        {dates.map((date) => (
+          <section key={date} className="chat-day">
+            <h2><span>{longDay(date)}</span></h2>
+            <ul>
+              {sorted.filter((e) => e.date === date).map((e) => {
+                const mine = e.createdBy === me.uid;
+                return (
+                  <li key={e.id} id={e.id} className={mine ? "msg msg-mine" : "msg"}>
+                    {!mine && <Avatar uid={e.createdBy} name={nameOf(trip, e.createdBy)} small />}
+                    <button type="button" className={`bubble expense${e.id === sent ? " bubble-new" : ""}`} onClick={() => onEdit(e)}>
+                      {!mine && <small>{nameOf(trip, e.createdBy)}</small>}
+                      <span className="expense-amount">{e.kind === "pago" && <HandCoins size={18} aria-hidden />} {formatMoney(e.cents, e.currency ?? trip.currency)}</span>
+                      <strong>{e.kind === "pago" ? `${who(e.paidBy)} → ${who(e.splitBetween[0])}` : e.title}</strong>
+                      <small>{e.kind === "pago" ? "Pago entre ustedes" : `${e.paidBy === me.uid ? "Pagaste vos" : `Pagó ${nameOf(trip, e.paidBy)}`} · ${among(e.splitBetween)}`}</small>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {reply && <p className="bubble bubble-app" role="alert">{reply}</p>}
+      </div>
+      <form className="composer" onSubmit={send}>
+        {read && !("missing" in read) && <p className="composer-read">{summary(read)}</p>}
+        <div className="composer-in">
+          <button type="button" className="icon-btn" onClick={() => onEdit("nuevo")} aria-label="Agregar gasto con formulario"><Plus size={26} /></button>
+          <input
+            value={text} onChange={(e) => { setText(e.target.value); setReply(null); }} aria-label="Escribí un gasto" placeholder="20 usd comida 17/01"
+            maxLength={200} autoComplete="off" enterKeyHint="send"
+          />
+          <button className="icon-btn composer-send" aria-label="Enviar" disabled={!read}><SendHorizontal size={22} /></button>
+        </div>
+      </form>
+    </>
   );
 }
 
@@ -125,7 +213,7 @@ function ExpenseForm({ expense }: { expense?: Expense }) {
     };
     // El próximo gasto arranca en la misma moneda.
     if (!expense) localStorage.setItem(lastKey, currency);
-    save(expense ? setDoc(doc(db, path, expense.id), data) : addDoc(collection(db, path), data));
+    save(setDoc(doc(db, path, expense?.id ?? messageId()), data));
     close();
   }
   function toggle(uid: string) {
@@ -209,7 +297,7 @@ function Pay({ transfer }: { transfer: Debt }) {
   const { from, to, cents, currency } = transfer;
   function confirm() {
     const data: Omit<Expense, "id"> = { kind: "pago", title: "Pago", cents, currency, paidBy: from, splitBetween: [to], date: today(), createdBy: me.uid };
-    save(addDoc(collection(db, `trips/${trip.id}/expenses`), data));
+    save(setDoc(doc(db, `trips/${trip.id}/expenses`, messageId()), data));
     close();
   }
   return (

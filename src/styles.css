@@ -468,12 +468,37 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .debt-text { flex: 1; min-width: 0; }
 .debt-text small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .debt-text strong { font-variant-numeric: tabular-nums; }
-.expense { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; }
-.expense:active { background: var(--sunk); }
-.expense-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.expense-text strong { display: block; font-weight: 600; }
-.expense-text small { display: block; color: var(--muted); }
-.expense-amount { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.page-chat { flex: 1; padding-bottom: 0 !important; }
+.chat-head { position: sticky; top: calc(60px + env(safe-area-inset-top)); z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -20px -16px 0; padding: 10px 16px; background: var(--bg); }
+.chat-head p { flex: 1 1 auto; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.chat { display: flex; flex: 1; flex-direction: column; gap: 16px; justify-content: flex-end; }
+.chat-day { display: flex; flex-direction: column; gap: 10px; }
+.chat-day h2 { text-align: center; font-size: 0.875rem; font-weight: 600; }
+.chat-day h2 span { display: inline-block; padding: 4px 14px; border-radius: 14px; background: var(--surface); }
+.chat-day ul { display: flex; flex-direction: column; gap: 8px; }
+.msg { display: flex; align-items: flex-end; gap: 8px; padding-right: 32px; }
+.msg-mine { justify-content: flex-end; padding: 0 0 0 48px; }
+.bubble { min-width: 0; max-width: 100%; padding: 10px 16px; border-radius: 22px 22px 22px 6px; background: var(--surface); box-shadow: 0 2px 8px rgb(58 42 16 / 0.12); overflow-wrap: anywhere; }
+.bubble :is(strong, small) { display: block; }
+.bubble strong { font-weight: 600; }
+.bubble small { color: var(--muted); }
+.msg-mine .bubble { border-radius: 22px 22px 6px 22px; background: #cfe9e4; }
+.bubble-app { align-self: flex-start; margin-right: 32px; }
+.bubble-app p + p { margin-top: 6px; }
+.bubble-new { animation: arrive 220ms var(--ease); }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.expense:active { filter: brightness(0.96); }
+.expense-amount { display: block; font-size: 1.1875rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.expense-amount svg { vertical-align: -3px; }
+/* Deja ver lo último por encima de la barra para escribir, que está fija. */
+.page-chat::after { content: ""; flex: none; height: 104px; }
+.composer { position: fixed; inset: auto 0 var(--tabbar); z-index: 15; padding: 8px max(12px, calc(50% - var(--column) / 2 + 12px)); border-bottom: 1px solid var(--line); background: var(--surface); box-shadow: 0 -2px 14px rgb(58 42 16 / 0.1); }
+.composer-in { display: flex; align-items: center; gap: 6px; }
+.composer-in input { flex: 1; }
+.composer-read { padding: 0 8px 8px; font-size: 0.875rem; overflow-wrap: anywhere; }
+.composer-send { background: var(--action); color: var(--on-action); }
+.composer-send:active { background: var(--action-press); }
+.composer-send:disabled { opacity: 0.5; }
 .split-row { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .split-row > span:nth-of-type(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .split .field-label { padding: 0; margin-bottom: 4px; }
@@ -510,11 +535,13 @@ progress::-moz-progress-bar { border-radius: 5px; background: var(--accent); }
   .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--minus) 88%, #000); }
   .btn-quiet-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--minus) 10%, transparent); }
   .icon-btn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-  .expense:hover, .results button:hover, .stop-main:hover { background: color-mix(in srgb, var(--sunk) 50%, var(--surface)); }
+  .expense:hover { filter: brightness(0.98); }
+  .results button:hover, .stop-main:hover { background: color-mix(in srgb, var(--sunk) 50%, var(--surface)); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
   .sheet[open], .toast { animation: fade-in 150ms; }
   .sheet[data-closing] { animation: fade-out 150ms forwards; }
   .skeleton { animation: none; }
+  .bubble-new { animation: fade-in 150ms; }
 }
