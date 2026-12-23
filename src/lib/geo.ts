@@ -11,14 +11,64 @@ async function getJson(url: string, signal?: AbortSignal) {
 }
 const join = (...parts: (string | undefined)[]) => [...new Set(parts.filter(Boolean))].join(", ");
 
-/** Ciudades, para el destino del viaje. */
-export const searchCities: Search = async (q, _near, signal) => {
-  const params = new URLSearchParams({ name: q, count: "6", language: "es" });
+/* Ciudades, para el destino del viaje */
+
+interface City extends Point { name: string; region: string; country: string; score: number }
+
+const plain = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const nearby = new Set(["AR", "BR", "UY", "CL", "PY", "BO"]);
+
+async function cities(q: string, signal: AbortSignal): Promise<City[]> {
+  const params = new URLSearchParams({ name: q, count: "10", language: "es" });
   const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?${params}`, signal);
-  return results.map((r: Record<string, any>) => ({
-    name: join(r.name, r.country), detail: join(r.admin1, r.country), lat: r.latitude, lon: r.longitude,
-  }));
+  return results
+    .map((r: Record<string, any>): City => ({
+      name: r.name, region: r.admin1 ?? "", country: r.country ?? "", lat: r.latitude, lon: r.longitude,
+      // Primero las que se llaman igual, y las ciudades grandes; entre pueblos del mismo nombre, el de un país cercano.
+      score: Math.log10((r.population ?? 0) + 1) + (nearby.has(r.country_code) ? 1.5 : 0) + (plain(r.name) === plain(q) ? 3 : 0),
+    }))
+    .sort((a: City, b: City) => b.score - a.score)
+    // Dos pueblos con el mismo nombre en la misma provincia no se distinguen en la lista.
+    .filter((c: City, i: number, all: City[]) => all.findIndex((o) => o.name === c.name && o.region === c.region && o.country === c.country) === i);
+}
+const toFound = (c: City): Found => ({ name: join(c.name, c.country), detail: join(c.region, c.country), lat: c.lat, lon: c.lon });
+
+/** Entiende "Bombinhas", "Bombinhas, Brasil", "Bombinhas Brasil" y "Bombas y Bombinhas". */
+export const searchCities: Search = async (q, _near, signal) => {
+  const whole = await cities(q, signal);
+  if (whole.length) return whole.slice(0, 6).map(toFound);
+
+  const parts = q.split(/\s*[,/&+]\s*|\s+(?:-|y|e)\s+/i).map((p) => p.trim()).filter((p) => p.length > 1).slice(0, 3);
+  if (parts.length < 2) {
+    // Sin coma, las últimas palabras pueden ser la provincia o el país.
+    const words = q.split(/\s+/);
+    for (let n = words.length - 1; n > 0 && n >= words.length - 2; n--) {
+      const found = within(await cities(words.slice(0, n).join(" "), signal), words.slice(n).join(" "));
+      if (found.length) return found.slice(0, 6).map(toFound);
+    }
+    return [];
+  }
+
+  const lists = await Promise.all(parts.map((p) => cities(p, signal)));
+  const inRegion = within(lists[0], parts.slice(1).join(" "));
+  if (inRegion.length) return inRegion.slice(0, 6).map(toFound);
+
+  // Varios lugares: si hay uno de cada nombre en la misma zona, se ofrecen juntos.
+  const [first, ...rest] = lists;
+  for (const a of first) {
+    const group = [a, ...rest.map((l) => l.find((b) => distance(a, b) < 150e3))];
+    if (group.length < 2 || !group.every((c) => c !== undefined)) continue;
+    const names = group.map((c) => c.name);
+    const name = `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+    return [{ ...toFound(a), name: join(name, a.country) }, ...group.map(toFound)];
+  }
+  return lists.flatMap((l) => l.slice(0, 3)).slice(0, 6).map(toFound);
 };
+/** Las que quedan en la provincia o el país que se escribió. */
+function within(list: City[], place: string): City[] {
+  const words = plain(place).split(/\s+/);
+  return list.filter((c) => { const area = plain(`${c.region} ${c.country}`).split(/\s+/); return words.every((w) => area.some((x) => x.startsWith(w))); });
+}
 
 /**
  * Lugares y direcciones, para las paradas. Son servidores comunitarios que piden pocas

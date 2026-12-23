@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
-import { distance, farFlights, formatLeg, roadSections, wazeLink, type Stop } from "../../src/lib/geo";
+import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
 import { sky } from "../../src/lib/weather";
 import type { PlanItem } from "../../src/lib/data";
@@ -95,4 +95,29 @@ describe("plan", () => {
 describe("clima", () => {
   it.each([[0, "sol"], [2, "algo"], [3, "nublado"], [45, "niebla"], [53, "llovizna"], [63, "lluvia"], [75, "nieve"], [81, "lluvia"], [86, "nieve"], [95, "tormenta"]])(
     "código %i", (code, s) => expect(sky(code).sky).toBe(s));
+});
+
+describe("destino", () => {
+  const city = (name: string, admin1: string, country: string, country_code: string, latitude: number, longitude: number, population?: number) =>
+    ({ name, admin1, country, country_code, latitude, longitude, population });
+  const known: Record<string, unknown[]> = {
+    bombas: [city("Bombas", "Oromía", "Etiopía", "ET", 9.3, 42), city("Bombas", "Estado de Santa Catarina", "Brasil", "BR", -27.13, -48.51)],
+    bombinhas: [city("Bombinhas", "Estado de Santa Catarina", "Brasil", "BR", -27.14, -48.48, 20335)],
+    madrid: [city("Madrid", "Cundinamarca", "Colombia", "CO", 4.7, -74.2, 50000), city("Madrid", "Madrid", "España", "ES", 40.4, -3.7, 3200000)],
+    roma: [city("Roma", "Lacio", "Italia", "IT", 41.9, 12.5, 2300000)],
+  };
+  const search = async (q: string) => {
+    vi.stubGlobal("fetch", async (url: string) => Response.json({ results: known[new URL(url).searchParams.get("name")!.toLowerCase()] }));
+    return (await searchCities(q, null, new AbortController().signal)).map((f) => f.name);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  it("junta dos lugares vecinos", async () =>
+    expect(await search("bombas y bombinhas")).toEqual(["Bombas y Bombinhas, Brasil", "Bombas, Brasil", "Bombinhas, Brasil"]));
+  it("prefiere el pueblo cercano y la ciudad grande", async () => {
+    expect((await search("bombas"))[0]).toBe("Bombas, Brasil");
+    expect((await search("madrid"))[0]).toBe("Madrid, España");
+  });
+  it.each(["Bombinhas, Brasil", "bombinhas brasil", "bombinhas santa catarina"])("%s", async (q) => expect(await search(q)).toEqual(["Bombinhas, Brasil"]));
+  it("lugares lejanos se ofrecen por separado", async () => expect(await search("Roma y Bombinhas")).toEqual(["Roma, Italia", "Bombinhas, Brasil"]));
+  it("sin resultados", async () => expect(await search("zzzz")).toEqual([]));
 });
