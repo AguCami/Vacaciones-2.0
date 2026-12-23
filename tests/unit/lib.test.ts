@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { balances, parseAmount, settle, splitEvenly } from "../../src/lib/money";
+import { countdown, daysBetween, range } from "../../src/lib/dates";
+import { distance, farFlights, formatLeg, roadSections, wazeLink, type Stop } from "../../src/lib/geo";
+import { nextItem, normalizeLink } from "../../src/lib/plan";
+import { sky } from "../../src/lib/weather";
+import type { PlanItem } from "../../src/lib/data";
+
+describe("parseAmount", () => {
+  it.each([
+    ["12.500,50", 1250050], ["12,500.50", 1250050], ["12500", 1250000], ["12.500", 1250000],
+    ["12,5", 1250], ["1.250.000", 125000000], ["$ 300", 30000], ["0,99", 99],
+  ])("%s", (s, c) => expect(parseAmount(s)).toBe(c));
+  it.each(["", "abc", "0", "-5", "1,2345"])("rechaza %s", (s) => expect(parseAmount(s)).toBeNull());
+});
+
+describe("gastos", () => {
+  it("no pierde centavos", () => {
+    expect(splitEvenly(1000, ["a", "b", "c"])).toEqual({ a: 334, b: 333, c: 333 });
+  });
+  it("calcula saldos y los salda por completo", () => {
+    const list = [
+      { cents: 9000, paidBy: "a", splitBetween: ["a", "b", "c"] },
+      { cents: 1001, paidBy: "b", splitBetween: ["b", "c"] },
+    ];
+    const b = balances(list);
+    expect(Object.values(b).reduce((x, y) => x + y, 0)).toBe(0);
+    const pays = settle(b).map((t) => ({ cents: t.cents, paidBy: t.from, splitBetween: [t.to] }));
+    expect(Object.values(balances([...list, ...pays])).every((c) => c === 0)).toBe(true);
+  });
+  it("sin deudas no propone pagos", () => expect(settle({ a: 0 })).toEqual([]));
+});
+
+describe("fechas", () => {
+  it("describe el período", () => {
+    expect(range("2027-01-01", "2027-01-10")).toBe("1 ene – 10 ene 2027");
+    expect(range("2027-01-01", "2027-01-01")).toBe("1 ene 2027");
+  });
+  it("cuenta días", () => expect(daysBetween("2026-12-30", "2027-01-02")).toBe(3));
+  it("cuenta regresiva", () => {
+    expect(countdown("2027-01-10", "2027-01-20", "2027-01-01").big).toBe("9");
+    expect(countdown("2027-01-10", "2027-01-20", "2027-01-09").big).toBe("Mañana");
+    expect(countdown("2027-01-10", "2027-01-20", "2027-01-10")).toEqual({ big: "Día 1", small: "de 11" });
+    expect(countdown("2027-01-10", "2027-01-20", "2027-01-21").big).toBe("Listo");
+  });
+});
+
+describe("mapa", () => {
+  const stop = (kind: PlanItem["kind"]) => ({ kind });
+  it("no pide ruta por calles después de un vuelo", () => {
+    const [a, v, h, c] = [stop("traslado"), stop("vuelo"), stop("alojamiento"), stop("comida")];
+    expect(roadSections([a, v, h, c])).toEqual([[a, v], [h, c]]);
+    expect(roadSections([v])).toEqual([[v]]);
+    expect(roadSections([])).toEqual([]);
+  });
+  it("encuadra sin el aeropuerto de otra ciudad, pero con el local", () => {
+    const at = (id: string, kind: PlanItem["kind"], lat: number, lon: number) => ({ id, kind, lat, lon }) as Stop;
+    const [ezeiza, local, hotel] = [at("lejos", "vuelo", -34.8, -58.5), at("cerca", "vuelo", -41.15, -71.16), at("hotel", "alojamiento", -41.13, -71.31)];
+    expect([...farFlights([ezeiza, hotel])]).toEqual(["lejos"]);
+    expect([...farFlights([hotel, local])]).toEqual([]);
+    expect([...farFlights([ezeiza])]).toEqual([]);
+  });
+  it("mide y describe tramos", () => {
+    expect(distance({ lat: -34.6, lon: -58.4 }, { lat: -41.13, lon: -71.31 }) / 1000).toBeCloseTo(1350, -2);
+    expect(formatLeg({ meters: 640, seconds: 95 })).toBe("2 min · 640 m");
+    expect(formatLeg({ meters: 4250, seconds: 720 })).toBe("12 min · 4,3 km");
+    expect(formatLeg({ meters: 158400, seconds: 7500 })).toBe("2 h 5 min · 158 km");
+  });
+  it("arma el link de Waze", () =>
+    expect(wazeLink({ lat: -41.1, lon: -71.3 })).toBe("https://waze.com/ul?ll=-41.1,-71.3&navigate=yes"));
+});
+
+describe("plan", () => {
+  it.each([
+    ["", ""], ["www.hotel.com/reserva", "https://www.hotel.com/reserva"], ["https://a.com/x?y=1", "https://a.com/x?y=1"], ["hotel.com:8080", "https://hotel.com:8080/"],
+  ])("completa el link %s", (raw, ok) => expect(normalizeLink(raw)).toBe(ok));
+  it.each(["javascript:alert(1)", "data:text/html,x", "hola", "mailto:a@b.com"])("rechaza %s", (raw) => expect(normalizeLink(raw)).toBeNull());
+  it("encuentra lo próximo", () => {
+    const item = (id: string, date: string, time: string) => ({ id, date, time }) as PlanItem;
+    const plan = [item("a", "2027-01-10", "09:00"), item("b", "2027-01-10", "21:00"), item("c", "2027-01-11", "")];
+    expect(nextItem(plan, new Date(2027, 0, 10, 12))?.id).toBe("b");
+    expect(nextItem(plan, new Date(2027, 0, 11, 23))?.id).toBe("c");
+    expect(nextItem(plan, new Date(2027, 0, 12))).toBeUndefined();
+  });
+});
+
+describe("clima", () => {
+  it.each([[0, "sol"], [2, "algo"], [3, "nublado"], [45, "niebla"], [53, "llovizna"], [63, "lluvia"], [75, "nieve"], [81, "lluvia"], [86, "nieve"], [95, "tormenta"]])(
+    "código %i", (code, s) => expect(sky(code).sky).toBe(s));
+});

@@ -1,0 +1,77 @@
+import { Link } from "react-router";
+import { ChevronRight, Share2 } from "lucide-react";
+import { Weather } from "../components/Weather";
+import { inviteLink } from "../lib/data";
+import { countdown, longDay } from "../lib/dates";
+import { balances, formatMoney } from "../lib/money";
+import { kinds, nextItem, relativeDay } from "../lib/plan";
+import { share } from "../lib/share";
+import { useTripData } from "./TripLayout";
+
+export default function Overview() {
+  const { trip, me, plan, expenses, packing, personal } = useTripData();
+  const base = `/viaje/${trip.id}`;
+  const { big, small } = countdown(trip.startDate, trip.endDate);
+  const next = nextItem(plan);
+  const NextIcon = next && kinds[next.kind].Icon;
+  const mine = balances(expenses)[me.uid] ?? 0;
+  const bags = [...packing, ...personal];
+  const packed = bags.filter((i) => i.done).length;
+
+  return (
+    <main>
+      <section className="board">
+        <p className="board-place">{trip.place.name}</p>
+        <p className="flaps" aria-hidden>
+          {[...big].map((c, i) => (c === " " ? <span key={i} className="flap-gap" /> : <span key={i} className="flap">{c}</span>))}
+        </p>
+        <p className="board-label"><span className="sr-only">{big} </span>{small}</p>
+      </section>
+
+      <div className="page">
+        {trip.memberIds.length === 1 && (
+          <section className="card card-invite">
+            <div>
+              <h2 className="card-title">Invitá al grupo</h2>
+              <p>Con el link, cada uno entra desde su teléfono.</p>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => share(trip.name, `Sumate a ${trip.name}`, inviteLink(trip))}>
+              <Share2 size={18} aria-hidden /> Compartir
+            </button>
+          </section>
+        )}
+
+        <Link to={`${base}/plan`} className="card card-link">
+          <span className="card-title">Lo que sigue</span>
+          {next && NextIcon ? (
+            <span className="next">
+              <span className="kind"><NextIcon size={22} aria-hidden /></span>
+              <span>
+                <strong>{next.title}</strong>
+                <small>{relativeDay(next.date) ?? longDay(next.date)}{next.time && `, ${next.time}`}{next.place && ` · ${next.place}`}</small>
+              </span>
+            </span>
+          ) : (
+            <span className="muted">{plan.length ? "No queda nada pendiente en el plan." : "El plan está vacío. Empezá por el vuelo o el alojamiento."}</span>
+          )}
+          <ChevronRight className="card-arrow" size={20} aria-hidden />
+        </Link>
+
+        <Weather trip={trip} owner={trip.ownerId === me.uid} />
+
+        <div className="row-2">
+          <Link to={`${base}/gastos`} className="card card-link">
+            <span className="card-title">Tus cuentas</span>
+            <strong className={`figure ${mine > 0 ? "plus" : mine < 0 ? "minus" : ""}`}>{mine ? formatMoney(Math.abs(mine), trip.currency) : "Al día"}</strong>
+            <span className="muted">{mine > 0 ? "te deben" : mine < 0 ? "debés" : "sin deudas"}</span>
+          </Link>
+          <Link to={`${base}/equipaje`} className="card card-link">
+            <span className="card-title">Equipaje</span>
+            <strong className="figure">{bags.length ? `${packed} de ${bags.length}` : "Sin lista"}</strong>
+            <span className="muted">{bags.length ? "cosas listas" : "armala ahora"}</span>
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}

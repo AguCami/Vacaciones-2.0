@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { CalendarDays, Copy, ExternalLink, MapPin, Navigation, Plus } from "lucide-react";
+import { PlanSheet } from "../components/PlanForm";
+import { Choice, Empty } from "../components/ui";
+import type { PlanItem } from "../lib/data";
+import { longDay } from "../lib/dates";
+import { hasPlace, wazeLink } from "../lib/geo";
+import { dayNumber, isBooking, kinds } from "../lib/plan";
+import { copy } from "../lib/share";
+import { useTripData } from "./TripLayout";
+
+export default function Plan() {
+  const { trip, plan } = useTripData();
+  const [view, setView] = useState<"todo" | "reservas">("todo");
+  const [editing, setEditing] = useState<PlanItem | "nuevo" | null>(null);
+  const shown = view === "todo" ? plan : plan.filter(isBooking);
+  const days = groupByDate(shown);
+
+  return (
+    <main className="page page-fab">
+      {plan.length > 0 && (
+        <Choice label="Qué mostrar" value={view} onChange={setView} options={[{ value: "todo", label: "Todo" }, { value: "reservas", label: "Reservas" }]} />
+      )}
+      {plan.length === 0 && (
+        <Empty icon={<CalendarDays size={32} />} title="Armen el plan" text="Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa." />
+      )}
+      {plan.length > 0 && shown.length === 0 && <p className="muted">Todavía no hay reservas cargadas.</p>}
+
+      {days.map(([date, items]) => (
+        <section key={date} className="day">
+          <h2 className="day-head">{dayNumber(trip, date) && <span className="day-tag">{dayNumber(trip, date)}</span>}{longDay(date)}</h2>
+          <ul className="timeline">
+            {items.map((i) => <Row key={i.id} item={i} onEdit={() => setEditing(i)} />)}
+          </ul>
+        </section>
+      ))}
+
+      <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden /> Agregar</button>
+      {editing && <PlanSheet item={editing === "nuevo" ? undefined : editing} onClose={() => setEditing(null)} />}
+    </main>
+  );
+}
+
+function groupByDate(items: PlanItem[]): [string, PlanItem[]][] {
+  const out = new Map<string, PlanItem[]>();
+  for (const i of items) out.set(i.date, [...(out.get(i.date) ?? []), i]);
+  return [...out];
+}
+
+function Row({ item, onEdit }: { item: PlanItem; onEdit: () => void }) {
+  const { Icon, label } = kinds[item.kind];
+  return (
+    <li className="stop">
+      <button type="button" className="stop-main" onClick={onEdit}>
+        <span className="kind"><Icon size={20} aria-label={label} /></span>
+        <span className="stop-text">
+          <strong>{item.title}</strong>
+          {(item.time || item.place) && (
+            <small>{item.time && <b className="time">{item.time}</b>}{item.place && <><MapPin size={14} aria-hidden /> {item.place}</>}</small>
+          )}
+          {item.notes && <small className="notes">{item.notes}</small>}
+        </span>
+      </button>
+      {(item.code || item.link || hasPlace(item)) && (
+        <div className="stop-actions">
+          {item.code && (
+            <button type="button" className="mini" onClick={() => copy(item.code, "Código copiado")} aria-label={`Copiar código ${item.code}`}>
+              <code>{item.code}</code><Copy size={14} aria-hidden />
+            </button>
+          )}
+          {item.link && <a className="mini" href={item.link} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Abrir link</a>}
+          {hasPlace(item) && <a className="mini" href={wazeLink(item)} target="_blank" rel="noreferrer"><Navigation size={14} aria-hidden /> Ir con Waze</a>}
+        </div>
+      )}
+    </li>
+  );
+}

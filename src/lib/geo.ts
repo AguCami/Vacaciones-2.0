@@ -1,0 +1,180 @@
+import type { PlanItem } from "./data";
+
+export interface Point { lat: number; lon: number }
+export interface Found extends Point { name: string; detail: string }
+export type Search = (q: string, near: Point | null, signal: AbortSignal) => Promise<Found[]>;
+
+async function getJson(url: string, signal?: AbortSignal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+const join = (...parts: (string | undefined)[]) => [...new Set(parts.filter(Boolean))].join(", ");
+
+/** Ciudades, para el destino del viaje. */
+export const searchCities: Search = async (q, _near, signal) => {
+  const params = new URLSearchParams({ name: q, count: "6", language: "es" });
+  const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?${params}`, signal);
+  return results.map((r: Record<string, any>) => ({
+    name: join(r.name, r.country), detail: join(r.admin1, r.country), lat: r.latitude, lon: r.longitude,
+  }));
+};
+
+/**
+ * Lugares y direcciones, para las paradas. Son servidores comunitarios que piden pocas
+ * consultas, y Nominatim prohíbe buscar con cada letra: se llama solo al tocar "Buscar".
+ */
+export const searchPlaces: Search = async (q, near, signal) => {
+  try {
+    const found = await nominatim(q, near, signal);
+    if (found.length) return found;
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+  return photon(q, near, signal);
+};
+
+async function photon(q: string, near: Point | null, signal: AbortSignal): Promise<Found[]> {
+  const params = new URLSearchParams({ q, limit: "6" });
+  if (near) {
+    params.set("lat", String(near.lat));
+    params.set("lon", String(near.lon));
+  }
+  const { features } = await getJson(`https://photon.komoot.io/api/?${params}`, signal);
+  return features.map((f: any) => {
+    const p = f.properties;
+    const street = [p.street, p.housenumber].filter(Boolean).join(" ");
+    const [lon, lat] = f.geometry.coordinates;
+    return { name: p.name || street || p.city || q, detail: join(p.name ? street : "", p.city, p.state, p.country), lat, lon };
+  });
+}
+
+async function nominatim(q: string, near: Point | null, signal: AbortSignal): Promise<Found[]> {
+  const params = new URLSearchParams({ q, format: "jsonv2", limit: "6", "accept-language": "es" });
+  if (near) params.set("viewbox", [near.lon - 1, near.lat + 1, near.lon + 1, near.lat - 1].join(","));
+  const list = await getJson(`https://nominatim.openstreetmap.org/search?${params}`, signal);
+  return list.map((r: Record<string, string>) => {
+    const [first, ...rest] = r.display_name.split(", ");
+    return { name: r.name || first, detail: rest.join(", "), lat: Number(r.lat), lon: Number(r.lon) };
+  });
+}
+
+/* Rutas */
+
+export type Mode = "auto" | "pie";
+export type Stop = PlanItem & Point;
+export interface Leg { meters: number; seconds: number }
+export interface Path { line: [number, number][]; legs: Leg[] }
+
+export const hasPlace = (i: PlanItem): i is Stop => i.lat != null && i.lon != null;
+
+/**
+ * Corta el recorrido después de cada vuelo: del aeropuerto de salida al próximo punto se va
+ * volando, no tiene sentido pedir una ruta por calles.
+ */
+export function roadSections<T extends Pick<PlanItem, "kind">>(stops: T[]): T[][] {
+  const out: T[][] = [[]];
+  for (const s of stops) {
+    out[out.length - 1].push(s);
+    if (s.kind === "vuelo") out.push([]);
+  }
+  return out.filter((s) => s.length > 0);
+}
+
+export function distance(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
+  return 2 * 6371e3 * Math.asin(Math.sqrt(h));
+}
+
+/** Vuelos que salen lejos de las demás paradas: si entran en el encuadre, el resto se encima. */
+export function farFlights(stops: Stop[]): Set<string> {
+  const ground = stops.filter((s) => s.kind !== "vuelo");
+  return new Set(
+    stops.filter((s) => s.kind === "vuelo" && ground.length > 0 && ground.every((g) => distance(s, g) > 150e3)).map((s) => s.id),
+  );
+}
+
+const servers: Record<Mode, string[]> = {
+  auto: ["https://routing.openstreetmap.de/routed-car", "https://router.project-osrm.org"],
+  pie: ["https://routing.openstreetmap.de/routed-foot"],
+};
+
+const STORE = "rutas";
+const MAX_STORED = 40;
+type Stored = [key: string, path: Path][];
+function stored(): Stored {
+  try {
+    return JSON.parse(localStorage.getItem(STORE) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+function remember(key: string, path: Path) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify([[key, path], ...stored().filter(([k]) => k !== key)].slice(0, MAX_STORED)));
+  } catch {
+    // Sin espacio: la ruta se vuelve a pedir la próxima vez.
+  }
+}
+export const clearRoutes = () => localStorage.removeItem(STORE);
+
+// Los servidores son comunitarios y piden no pasar de una consulta por segundo.
+let queue: Promise<unknown> = Promise.resolve();
+let last = 0;
+function polite<T>(task: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  const run = queue.then(async () => {
+    signal.throwIfAborted();
+    await new Promise((r) => setTimeout(r, Math.max(0, last + 1100 - Date.now())));
+    signal.throwIfAborted();
+    last = Date.now();
+    return task();
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+
+/** Ruta por calles que pasa por todos los puntos en orden. Queda guardada para verla sin señal. */
+export async function route(points: Point[], mode: Mode, signal: AbortSignal): Promise<Path> {
+  const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+  const key = `${mode}:${coords}`;
+  const hit = stored().find(([k]) => k === key);
+  if (hit) return hit[1];
+
+  const total = points.slice(1).reduce((sum, p, i) => sum + distance(points[i], p), 0);
+  // En tramos largos el trazo completo pesa megas y no se nota.
+  const params = `overview=${total < 60e3 ? "full" : "simplified"}&geometries=geojson&steps=false`;
+  let failure: unknown;
+  for (const server of servers[mode]) {
+    try {
+      const data = await polite(() => getJson(`${server}/route/v1/driving/${coords}?${params}`, signal), signal);
+      const best = data.routes[0];
+      const path: Path = {
+        line: best.geometry.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]),
+        legs: best.legs.map((l: { distance: number; duration: number }) => ({ meters: l.distance, seconds: l.duration })),
+      };
+      remember(key, path);
+      return path;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+export function formatLeg({ meters, seconds }: Leg): string {
+  const min = Math.max(1, Math.round(seconds / 60));
+  const time = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+  return `${time} · ${formatDistance(meters)}`;
+}
+export function formatDistance(meters: number): string {
+  if (meters < 950) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
+  const km = meters / 1000;
+  return `${km.toLocaleString("es-AR", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+}
+
+/** Abre Waze (o su web) con la navegación lista hacia el punto. */
+export const wazeLink = ({ lat, lon }: Point) => `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`;

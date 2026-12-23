@@ -1,0 +1,112 @@
+import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+
+let env: RulesTestEnvironment;
+const CODE = "ABCDEFGH2345";
+const db = (u: string) => env.authenticatedContext(u).firestore() as any;
+const trip = (o = {}) => ({
+  name: "Bariloche", place: { name: "Bariloche", lat: -41.1, lon: -71.3 }, startDate: "2027-01-10", endDate: "2027-01-20",
+  currency: "ARS", ownerId: "ana", memberIds: ["ana"], members: { ana: { name: "Ana" } }, inviteCode: CODE, createdAt: serverTimestamp(), ...o,
+});
+const expense = (o = {}) => ({ kind: "gasto", title: "Cena", cents: 1000, paidBy: "ana", splitBetween: ["ana"], date: "2027-01-10", createdBy: "ana", ...o });
+const stop = (o = {}) => ({ kind: "actividad", title: "Cerro Otto", date: "2027-01-10", time: "", place: "", lat: null, lon: null, code: "", link: "", notes: "", createdBy: "ana", ...o });
+const join = (u: string, code: string) => {
+  const d = db(u), b = writeBatch(d);
+  b.set(doc(d, "trips/t/joins", u), { code });
+  b.update(doc(d, "trips/t"), { memberIds: arrayUnion(u), [`members.${u}`]: { name: u } });
+  return b.commit();
+};
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: "demo-vacaciones", firestore: { rules: readFileSync("firestore.rules", "utf8") } });
+});
+afterAll(() => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  const d = db("ana"), b = writeBatch(d);
+  b.set(doc(d, "trips/t"), trip());
+  b.set(doc(d, "invites", CODE), { tripId: "t", tripName: "Bariloche" });
+  await assertSucceeds(b.commit());
+});
+
+describe("acceso", () => {
+  it("un extraño no lee el viaje ni sus datos", async () => {
+    await assertFails(getDoc(doc(db("eva"), "trips/t")));
+    await assertFails(getDocs(collection(db("eva"), "trips/t/expenses")));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as any, "trips/t")));
+  });
+  it("solo se listan los viajes propios", async () => {
+    await assertSucceeds(getDocs(query(collection(db("ana"), "trips"), where("memberIds", "array-contains", "ana"))));
+    await assertFails(getDocs(collection(db("eva"), "trips")));
+  });
+  it("las invitaciones se consultan pero no se listan", async () => {
+    await assertSucceeds(getDoc(doc(db("eva"), "invites", CODE)));
+    await assertFails(getDocs(collection(db("eva"), "invites")));
+  });
+  it("no se crea un viaje a nombre de otro", () => assertFails(setDoc(doc(db("eva"), "trips/x"), trip())));
+});
+
+describe("unirse", () => {
+  it("con el código correcto", async () => {
+    await assertSucceeds(join("beto", CODE));
+    await assertSucceeds(getDoc(doc(db("beto"), "trips/t")));
+  });
+  it("con código incorrecto o sin código falla", async () => {
+    await assertFails(join("eva", "WRONGWRONG22"));
+    await assertFails(updateDoc(doc(db("eva"), "trips/t"), { memberIds: arrayUnion("eva"), "members.eva": { name: "Eva" } }));
+  });
+  it("quien fue sacado no vuelve con el código viejo", async () => {
+    await join("beto", CODE);
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { memberIds: ["ana"], inviteCode: "NEWCODE23456" }));
+    await assertFails(getDoc(doc(db("beto"), "trips/t")));
+    await assertFails(updateDoc(doc(db("beto"), "trips/t"), { memberIds: arrayUnion("beto") }));
+    await assertFails(join("beto", CODE));
+  });
+  it("un miembro no edita el viaje, no saca a otros ni toca otros nombres", async () => {
+    await join("beto", CODE);
+    const t = doc(db("beto"), "trips/t");
+    await assertFails(updateDoc(t, { name: "Hackeado" }));
+    await assertFails(updateDoc(t, { memberIds: ["beto"] }));
+    await assertFails(updateDoc(t, { "members.ana": { name: "X" } }));
+    await assertFails(updateDoc(t, { ownerId: "beto" }));
+    await assertFails(deleteDoc(t));
+    await assertSucceeds(updateDoc(t, { "members.beto": { name: "Beto P." } }));
+    await assertSucceeds(updateDoc(t, { memberIds: ["ana"] }));
+  });
+  it("el dueño no agrega gente a la fuerza", () =>
+    assertFails(updateDoc(doc(db("ana"), "trips/t"), { memberIds: ["ana", "eva"] })));
+});
+
+describe("contenido", () => {
+  it("valida gastos", async () => {
+    const e = doc(db("ana"), "trips/t/expenses/1");
+    await assertSucceeds(setDoc(e, expense()));
+    await assertFails(setDoc(e, expense({ cents: -5 })));
+    await assertFails(setDoc(e, expense({ cents: 10.5 })));
+    await assertFails(setDoc(e, expense({ splitBetween: ["eva"] })));
+    await assertFails(setDoc(e, expense({ paidBy: "eva" })));
+    await assertFails(setDoc(doc(db("ana"), "trips/t/expenses/2"), expense({ createdBy: "eva" })));
+  });
+  it("rechaza links peligrosos", async () => {
+    const p = (link: string) => setDoc(doc(db("ana"), "trips/t/plan/1"), stop({ link }));
+    await assertSucceeds(p("https://example.com"));
+    await assertSucceeds(p(""));
+    await assertFails(p("javascript:alert(1)"));
+  });
+  it("valida las coordenadas de las paradas", async () => {
+    const p = (o: object) => setDoc(doc(db("ana"), "trips/t/plan/1"), stop(o));
+    await assertSucceeds(p({ lat: -41.14, lon: -71.35 }));
+    await assertFails(p({ lat: -41.14, lon: null }));
+    await assertFails(p({ lat: 120, lon: 0 }));
+    await assertFails(p({ lat: "x", lon: "y" }));
+  });
+  it("la lista personal es privada incluso para otros miembros", async () => {
+    await join("beto", CODE);
+    const item = { title: "Pasaporte", done: false, who: "", createdAt: 1 };
+    await assertSucceeds(setDoc(doc(db("ana"), "trips/t/personal/ana/items/1"), item));
+    await assertFails(getDoc(doc(db("beto"), "trips/t/personal/ana/items/1")));
+    await assertSucceeds(setDoc(doc(db("beto"), "trips/t/packing/1"), item));
+  });
+});

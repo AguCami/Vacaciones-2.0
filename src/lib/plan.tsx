@@ -1,0 +1,44 @@
+import { BedDouble, Car, Plane, Ticket, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import type { PlanItem, PlanKind, Trip } from "./data";
+import { addDays, daysBetween, today } from "./dates";
+
+export const kinds: Record<PlanKind, { label: string; Icon: LucideIcon; placeLabel: string; example: string }> = {
+  actividad: { label: "Actividad", Icon: Ticket, placeLabel: "Lugar", example: "Excursión al cerro" },
+  comida: { label: "Comida", Icon: UtensilsCrossed, placeLabel: "Lugar", example: "Cena de bienvenida" },
+  alojamiento: { label: "Alojamiento", Icon: BedDouble, placeLabel: "Dirección", example: "Hotel, check-in" },
+  vuelo: { label: "Vuelo", Icon: Plane, placeLabel: "Aeropuerto de salida", example: "AR1670 a Bariloche" },
+  traslado: { label: "Traslado", Icon: Car, placeLabel: "Punto de salida", example: "Retirar el auto" },
+};
+export const kindOrder: PlanKind[] = ["actividad", "comida", "alojamiento", "vuelo", "traslado"];
+
+/** Lo que hay que tener a mano: vuelos, alojamientos y todo lo que tenga código. */
+export const isBooking = (i: PlanItem) => i.kind === "vuelo" || i.kind === "alojamiento" || i.code !== "";
+
+export function dayNumber(trip: Trip, date: string): string | null {
+  return date >= trip.startDate && date <= trip.endDate ? `Día ${daysBetween(trip.startDate, date) + 1}` : null;
+}
+/** Fecha sugerida para algo nuevo: hoy si estamos de viaje, o el primer día. */
+export function defaultDate(trip: Trip): string {
+  const now = today();
+  return now >= trip.startDate && now <= trip.endDate ? now : trip.startDate;
+}
+export function nextItem(plan: PlanItem[], now = new Date()): PlanItem | undefined {
+  const day = today(now);
+  const time = now.toTimeString().slice(0, 5);
+  return plan.find((i) => i.date > day || (i.date === day && (!i.time || i.time >= time)));
+}
+export function relativeDay(date: string, now = today()): string | null {
+  return date === now ? "Hoy" : date === addDays(now, 1) ? "Mañana" : null;
+}
+
+/** Acepta "www.sitio.com" y devuelve una dirección completa, o null si no es una web. */
+export function normalizeLink(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return "";
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) && !/^[^/]+:\d/.test(text) ? text : `https://${text}`);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".") ? url.href : null;
+  } catch {
+    return null;
+  }
+}

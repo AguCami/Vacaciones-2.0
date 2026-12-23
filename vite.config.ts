@@ -1,0 +1,46 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
+
+export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        // Las librerías casi no cambian: aparte, cada actualización descarga solo la app.
+        codeSplitting: {
+          groups: [
+            { name: "firebase", test: /node_modules[\\/]@?firebase/ },
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: "autoUpdate",
+      includeAssets: ["icon.svg", "apple-touch-icon.png"],
+      manifest: {
+        name: "Vacaciones",
+        short_name: "Vacaciones",
+        description: "Organizá viajes en grupo: plan, gastos y equipaje.",
+        lang: "es",
+        display: "standalone",
+        start_url: "/",
+        background_color: "#f3f4f6",
+        theme_color: "#16181d",
+        icons: [
+          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // Firebase usa /__/ para el login con Google: el service worker no debe interceptarlo.
+        navigateFallbackDenylist: [/^\/__/],
+      },
+    }),
+  ],
+});
