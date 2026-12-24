@@ -187,7 +187,8 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 
 .chips { display: flex; gap: 8px; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; }
+/* Relativo: si no, el control invisible queda fuera de la ventana y al tocarlo se corre todo. */
+.chip { position: relative; flex: none; }
 .chip input { position: absolute; opacity: 0; pointer-events: none; }
 .chip span {
   display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 22px;
@@ -211,7 +212,7 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 
 .sheet {
   position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: 92dvh; margin: 0 auto; padding: 0; border: 0;
-  border-radius: 32px 32px 0 0; background: var(--surface); color: var(--text); overflow: hidden;
+  border-radius: 32px 32px 0 0; background: var(--surface); color: var(--text); overflow: hidden; overflow: clip;
 }
 .sheet::backdrop { background: rgb(15 46 74 / 0.5); }
 .sheet[open] { animation: sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1); }
