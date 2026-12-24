@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Car, ExternalLink, Footprints, LocateFixed, MapPinPlus, Navigation, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Car, ExternalLink, Footprints, Fuel, LocateFixed, MapPinPlus, Navigation, Pencil, Play, Plus, Square, RefreshCw } from "lucide-react";
 import LeafletMap, { type Line, type Pin } from "../components/LeafletMap";
 import { PlanSheet } from "../components/PlanForm";
+import { ServicesSheet } from "../components/ServicesSheet";
 import { TrekSheet, ViaSheet } from "../components/TrekSheet";
 import { Choice } from "../components/ui";
 import { shortDay, today } from "../lib/dates";
 import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
 import { MAX_VIA, type Place, type PlanItem } from "../lib/data";
 import { dayNumber, kinds } from "../lib/plan";
+import { along, headsWest, measure, pointAt, roadLength, type Road } from "../lib/road";
 import { toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
 
@@ -24,6 +26,8 @@ export default function MapPage() {
   const day = (chosen === "ida" && canGo) || days.includes(chosen) ? chosen : "todo";
   const going = day === "ida";
   const [via, setVia] = useState<number | "nueva" | null>(null);
+  // La ruta queda fija mientras la ventana está abierta: al agregar paradas se recalcula.
+  const [services, setServices] = useState<Road | null>(null);
   const [editingTrek, setEditingTrek] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [selected, setSelected] = useState<string | null>(null);
@@ -48,6 +52,11 @@ export default function MapPage() {
   }, [shown, day, going, way]);
   const { lines, legs, status, retry } = useRoutes(going ? way : shown, going ? "auto" : mode);
   const total = [...legs.values()].reduce((sum, l) => ({ meters: sum.meters + l.meters, seconds: sum.seconds + l.seconds }), { meters: 0, seconds: 0 });
+
+  // Solo con la ruta real: sobre la línea directa, el auto iría por el mar.
+  const road = useMemo(() => (going && status === "ready" && way.length > 1 && lines[0] ? measure(lines[0].points) : null), [going, status, way, lines]);
+  const drive = useDrive(road);
+  const left = drive.live && road ? Math.max(0, 1 - drive.km / roadLength(road)) : null;
 
   useEffect(() => {
     if (!selected) return;
@@ -78,11 +87,18 @@ export default function MapPage() {
 
       <div className="map-area">
         <LeafletMap
-          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} credit={pins.length > 1 ? ROUTE_CREDIT : undefined}
+          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} car={drive.car} credit={pins.length > 1 ? ROUTE_CREDIT : undefined}
           center={trip.place.lat != null && trip.place.lon != null ? { lat: trip.place.lat, lon: trip.place.lon } : null}
         />
         <div className="map-tools">
-          <button type="button" className="map-btn" onClick={locate} aria-label="Ver dónde estoy"><LocateFixed size={22} /></button>
+          {road
+            ? (
+              <>
+                <button type="button" className="map-btn" onClick={drive.play} aria-label={drive.playing ? "Detener el recorrido" : "Ver el recorrido"}>{drive.playing ? <Square size={20} /> : <Play size={22} />}</button>
+                <button type="button" className="map-btn" onClick={drive.follow} aria-label="Seguir mi viaje" aria-pressed={drive.live}><LocateFixed size={22} /></button>
+              </>
+            )
+            : <button type="button" className="map-btn" onClick={locate} aria-label="Ver dónde estoy"><LocateFixed size={22} /></button>}
           {stops.length > 0 && !going && <button type="button" className="map-btn" onClick={() => setAdding(true)} aria-label="Agregar parada"><Plus size={24} /></button>}
         </div>
       </div>
@@ -94,6 +110,7 @@ export default function MapPage() {
               <p role="status">
                 {status === "busy" ? "Calculando la ruta…"
                   : status === "error" ? "No pudimos calcular la ruta. La línea punteada es directa."
+                  : left != null && drive.car ? <>Faltan <strong>{formatLeg({ meters: total.meters * left, seconds: total.seconds * left })}</strong></>
                   : <><strong>{formatLeg(total)}</strong><span className="in-car"> manejando</span></>}
               </p>
               {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
@@ -121,8 +138,13 @@ export default function MapPage() {
               })}
             </ol>
             <div className="actions">
-              {owner && way.length < MAX_VIA + 2 && <button type="button" className="btn btn-primary" onClick={() => setVia("nueva")}><MapPinPlus size={18} aria-hidden /> Agregar parada</button>}
-              <a className="btn" href={googleLink(way)} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden /> Google Maps</a>
+              {owner && way.length < MAX_VIA + 2 && (
+                <>
+                  <button type="button" className="btn btn-primary" onClick={() => setServices(road)} disabled={!road}><Fuel size={18} aria-hidden /> Estaciones</button>
+                  <button type="button" className="btn" onClick={() => setVia("nueva")} aria-label="Agregar parada"><MapPinPlus size={18} aria-hidden /> Parada</button>
+                </>
+              )}
+              <a className="btn" href={googleLink(way)} target="_blank" rel="noreferrer" aria-label="Abrir en Google Maps"><ExternalLink size={18} aria-hidden /> Maps</a>
             </div>
           </section>
         ) : (
@@ -184,6 +206,7 @@ export default function MapPage() {
           </ol>
         </section>
       )}
+      {services && <ServicesSheet road={services} onClose={() => setServices(null)} />}
       {via != null && <ViaSheet index={via === "nueva" ? undefined : via} onClose={() => setVia(null)} />}
       {editingTrek && <TrekSheet onClose={() => setEditingTrek(false)} />}
       {adding && <PlanSheet date={day === "todo" ? undefined : day} onClose={() => setAdding(false)} />}
@@ -194,6 +217,75 @@ export default function MapPage() {
 const isPlaced = (p: Place | null): p is Place & Point => p?.lat != null && p.lon != null;
 type RoutePoint = Point & Pick<PlanItem, "id" | "kind">;
 type WayPoint = RoutePoint & { name: string; label: string };
+const PLAY_MS = 14000;
+/** El auto sobre la ruta: quieto en la salida, recorriéndola, o siguiendo la ubicación del teléfono. */
+function useDrive(road: Road | null) {
+  const [km, setKm] = useState(0);
+  const [mode, setMode] = useState<"quieto" | "recorre" | "sigue">("quieto");
+  const [off, setOff] = useState<Point | null>(null);
+  const [fixed, setFixed] = useState(false);
+
+  useEffect(() => { setMode("quieto"); setKm(0); setOff(null); }, [road]);
+
+  useEffect(() => {
+    if (!road || mode !== "recorre") return;
+    const total = roadLength(road);
+    let frame = 0;
+    let start = 0;
+    const step = (now: number) => {
+      start ||= now;
+      const t = Math.min(1, (now - start) / PLAY_MS);
+      setKm(t * total);
+      if (t < 1) frame = requestAnimationFrame(step);
+      else setMode("quieto");
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [mode, road]);
+
+  useEffect(() => {
+    if (!road || mode !== "sigue") return;
+    setFixed(false);
+    let lock: WakeLockSentinel | null = null;
+    let over = false;
+    // Con la pantalla apagada el navegador deja de informar la ubicación.
+    navigator.wakeLock?.request("screen").then((l) => { if (over) void l.release(); else lock = l; }).catch(() => {});
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        const me = { lat: coords.latitude, lon: coords.longitude };
+        const near = along(road, me);
+        setKm(near.km);
+        setOff(near.off > 500 ? me : null);
+        setFixed(true);
+      },
+      (e) => {
+        if (e.code !== e.PERMISSION_DENIED) return;
+        toast("Para seguir el viaje, permití la ubicación en los ajustes del navegador.");
+        setMode("quieto");
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 },
+    );
+    return () => { over = true; navigator.geolocation.clearWatch(watch); void lock?.release(); };
+  }, [mode, road]);
+
+  const live = mode === "sigue" && fixed;
+  const car = useMemo(() => {
+    if (!road) return null;
+    const p = pointAt(road, km);
+    return { ...p, ...(live && off), west: headsWest(road, km), follow: live };
+  }, [road, km, off, live]);
+  return {
+    car, km, live: mode === "sigue", playing: mode === "recorre",
+    play: () => { setOff(null); setMode(mode === "recorre" ? "quieto" : "recorre"); },
+    follow: () => {
+      if (mode === "sigue") return setMode("quieto");
+      if (!navigator.geolocation) return toast("Este navegador no permite ver tu ubicación.");
+      toast("El auto sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono.");
+      setMode("sigue");
+    },
+  };
+}
+
 const pair = (a: Point, b: Point): [number, number][] => [[a.lat, a.lon], [b.lat, b.lon]];
 
 /** Líneas para dibujar y, por parada, cómo se llega desde la anterior. */

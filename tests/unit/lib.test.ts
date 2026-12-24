@@ -1,8 +1,10 @@
+import { along, headsWest, measure, mergeStops, pointAt, servicesAlong } from "../../src/lib/road";
+import type { Place } from "../../src/lib/data";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { bySent, messageId, readMessage } from "../../src/lib/chat";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
-import { bestSlot, googleLink, distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
+import { bestSlot, decode, googleLink, distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { explain } from "../../src/lib/gemini";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
@@ -224,6 +226,55 @@ describe("paradas del camino", () => {
     const q = new URL(googleLink([jm, uru, poa, bom])).searchParams;
     expect([q.get("origin"), q.get("waypoints"), q.get("destination")]).toEqual(["-30.98,-64.09", "-29.76,-57.09|-30.03,-51.23", "-27.15,-48.49"]);
     expect(new URL(googleLink([jm, bom])).searchParams.has("waypoints")).toBe(false);
+  });
+});
+
+describe("sobre el camino", () => {
+  // 10 tramos de un grado hacia el este por el ecuador: unos 1112 km.
+  const road = measure(Array.from({ length: 11 }, (_, i): [number, number] => [0, i]));
+  it("decodifica el trazo", () => expect(decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@")).toEqual([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]));
+  it("ubica un punto y vuelve", () => {
+    const { off, km } = along(road, { lat: 0.01, lon: 2.5 });
+    expect(Math.round(off)).toBe(1112);
+    expect(pointAt(road, km).lon).toBeCloseTo(2.5, 3);
+    expect(pointAt(road, 0)).toEqual({ lat: 0, lon: 0 });
+    expect(headsWest(road, 0)).toBe(false);
+    expect(headsWest(measure([[0, 5], [0, 4]]), 111)).toBe(true);
+    expect(pointAt(road, 1e9).lon).toBeCloseTo(10);
+  });
+  const lookup = (lons: number[], fail = 0) => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (calls++ < fail) return new Response("", { status: 500 });
+      const [w, , e] = new URL(url).searchParams.get("viewbox")!.split(",").map(Number);
+      return Response.json(lons.filter((l) => l >= w && l <= e).map((l) => ({ name: `E${l}`, lat: "0.001", lon: String(l), address: { town: "Pueblo" } })));
+    });
+  };
+  const plan = async (every: number, stops: Place[] = []) => {
+    const list = servicesAlong(road, "fuel", every, stops, new AbortController().signal, () => {});
+    // Las consultas van de a una por segundo.
+    await vi.advanceTimersByTimeAsync(1e6);
+    return list;
+  };
+  const run = async (every: number, stops?: Place[]) => (await plan(every, stops)).map((s) => s.place.lon);
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  it("elige la más lejana sin pasarse, y reintenta una vez", async () => {
+    lookup([1, 2.6, 3.5, 5.1, 7.4, 9], 1);
+    expect(await run(300)).toEqual([2.6, 5.1, 7.4]);
+  });
+  it("se acomoda a una parada ya elegida", async () => {
+    lookup([2, 2.6, 4.6, 7, 9.5]);
+    expect((await run(301, [{ name: "Noche", lat: 0, lon: 2.02 }]))[0]).toBe(2);
+  });
+  it("si falta una, el tramo largo queda a la vista", async () => {
+    lookup([5]);
+    const [s] = await plan(302);
+    expect(s.gap).toBeGreaterThan(500);
+  });
+  it("suma las nuevas en orden", () => {
+    const p = (name: string, lon: number) => ({ name, lat: 0, lon });
+    expect(mergeStops(road, [p("b", 5)], [{ place: p("a", 2), km: 222, gap: 222 }, { place: p("c", 8), km: 890, gap: 600 }]).map((x) => x.name)).toEqual(["a", "b", "c"]);
   });
 });
 

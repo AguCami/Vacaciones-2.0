@@ -4,7 +4,7 @@ export interface Point { lat: number; lon: number }
 export interface Found extends Point { name: string; detail: string }
 export type Search = (q: string, near: Point | null, signal: AbortSignal) => Promise<Found[]>;
 
-async function getJson(url: string, signal?: AbortSignal) {
+export async function getJson(url: string, signal?: AbortSignal) {
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
@@ -171,9 +171,10 @@ const servers: Record<Mode, string[]> = {
   pie: ["https://routing.openstreetmap.de/routed-foot"],
 };
 
-const STORE = "rutas";
+const STORE = "rutas-2";
 const MAX_STORED = 40;
-type Stored = [key: string, path: Path][];
+/** El trazo se guarda codificado: así un viaje de 2000 km ocupa unos 70 KB. */
+type Stored = [key: string, path: { shape: string; legs: Leg[] }][];
 function stored(): Stored {
   try {
     return JSON.parse(localStorage.getItem(STORE) ?? "[]");
@@ -181,8 +182,9 @@ function stored(): Stored {
     return [];
   }
 }
-function remember(key: string, path: Path) {
+function remember(key: string, path: Stored[number][1]) {
   try {
+    localStorage.removeItem("rutas");
     localStorage.setItem(STORE, JSON.stringify([[key, path], ...stored().filter(([k]) => k !== key)].slice(0, MAX_STORED)));
   } catch {
     // Sin espacio: la ruta se vuelve a pedir la próxima vez.
@@ -206,7 +208,7 @@ export function bestSlot(points: Point[], p: Point): number {
 // Los servidores son comunitarios y piden no pasar de una consulta por segundo.
 let queue: Promise<unknown> = Promise.resolve();
 let last = 0;
-function polite<T>(task: () => Promise<T>, signal: AbortSignal): Promise<T> {
+export function polite<T>(task: () => Promise<T>, signal: AbortSignal): Promise<T> {
   const run = queue.then(async () => {
     signal.throwIfAborted();
     await new Promise((r) => setTimeout(r, Math.max(0, last + 1100 - Date.now())));
@@ -218,16 +220,33 @@ function polite<T>(task: () => Promise<T>, signal: AbortSignal): Promise<T> {
   return run;
 }
 
+/** Trazo en el formato "polyline" de Google, con 5 decimales. */
+export function decode(shape: string): [number, number][] {
+  const out: [number, number][] = [];
+  const now = [0, 0];
+  for (let i = 0; i < shape.length;) {
+    for (const axis of [0, 1]) {
+      let value = 0, shift = 0, c;
+      do {
+        c = shape.charCodeAt(i++) - 63;
+        value |= (c & 31) << shift;
+        shift += 5;
+      } while (c >= 32);
+      now[axis] += value & 1 ? ~(value >> 1) : value >> 1;
+    }
+    out.push([now[0] / 1e5, now[1] / 1e5]);
+  }
+  return out;
+}
+
 /** Ruta por calles que pasa por todos los puntos en orden. Queda guardada para verla sin señal. */
 export async function route(points: Point[], mode: Mode, signal: AbortSignal): Promise<Path> {
   const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
   const key = `${mode}:${coords}`;
   const hit = stored().find(([k]) => k === key);
-  if (hit) return hit[1];
+  if (hit) return { line: decode(hit[1].shape), legs: hit[1].legs };
 
-  const total = points.slice(1).reduce((sum, p, i) => sum + distance(points[i], p), 0);
-  // En tramos largos el trazo completo pesa megas y no se nota.
-  const params = `overview=${total < 60e3 ? "full" : "simplified"}&geometries=geojson&steps=false`;
+  const params = "overview=full&geometries=polyline&steps=false";
   let failure: unknown;
   for (const server of servers[mode]) {
     try {
@@ -235,12 +254,12 @@ export async function route(points: Point[], mode: Mode, signal: AbortSignal): P
       // Si no hay camino por tierra, el servidor lleva la llegada a la calle más cercana, aunque esté en otro continente.
       if (data.waypoints?.some((w: { distance: number }) => w.distance > 50e3)) throw new Error("Sin camino por tierra");
       const best = data.routes[0];
-      const path: Path = {
-        line: best.geometry.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]),
+      const path = {
+        shape: best.geometry as string,
         legs: best.legs.map((l: { distance: number; duration: number }) => ({ meters: l.distance, seconds: l.duration })),
       };
       remember(key, path);
-      return path;
+      return { line: decode(path.shape), legs: path.legs };
     } catch (error) {
       if (signal.aborted) throw error;
       failure = error;

@@ -456,6 +456,10 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
   background: #0f2e4a; color: #f4a261; font-size: 0.9375rem; font-weight: 800; box-shadow: 0 2px 6px rgb(0 0 0 / 0.4); transition: transform 150ms var(--ease);
 }
 .pin-on span { background: #f4a261; border-color: #0f2e4a; color: #0f2e4a; transform: scale(1.2); }
+/* Leaflet fuerza el tamaño original de las imágenes. */
+.leaflet-container .jeep img { display: block; width: 68px !important; height: 31px !important; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); }
+.leaflet-container .jeep-west img { transform: scaleX(-1); }
+.map-btn[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
 .me-dot { border: 3px solid #fff; border-radius: 50%; background: #1d5fe0; box-shadow: 0 0 0 6px rgb(29 95 224 / 0.25); }
 .route-line { stroke: var(--route); }
 .route-edge { stroke: var(--route-edge); }

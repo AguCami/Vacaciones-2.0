@@ -39,7 +39,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}", "jeep.webp"],
         // Firebase usa /__/ para el login con Google: el service worker no debe interceptarlo.
         navigateFallbackDenylist: [/^\/__/],
       },
