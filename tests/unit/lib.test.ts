@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { bySent, messageId, readMessage } from "../../src/lib/chat";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
+import { explain } from "../../src/lib/gemini";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
 import { cleanTicket } from "../../src/lib/ticket";
@@ -97,6 +98,21 @@ describe("chat de gastos", () => {
     const e = (id: string, date: string) => ({ id, date }) as Parameters<typeof bySent>[0];
     const one = messageId(1000), two = messageId(2000);
     expect([e(two, "2027-01-02"), e("zViejo", "2027-01-02"), e(one, "2027-01-02"), e(two, "2027-01-01")].sort(bySent).map((x) => x.id)).toEqual([two, "zViejo", one, two]);
+  });
+});
+
+describe("avisos de Gemini", () => {
+  const fail = (status: number | undefined, message = "x") => Object.assign(new Error(message), { customErrorData: { status } });
+  beforeEach(() => vi.stubGlobal("navigator", { onLine: true }));
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    [fail(429), "consultas gratis"], [fail(429, "Gemini Developer API is overloaded"), "saturado"], [fail(503), "saturado"], [fail(401), "no aceptó la verificación"],
+    [fail(403), "no está activado"], [fail(undefined, "AppCheck: ReCAPTCHA error"), "verificar la app"], [fail(undefined, "Timeout has expired."), "tardó"],
+    [new TypeError("Failed to fetch dynamically imported module"), "versión nueva"], [fail(400), "Detalle: 400"], [new SyntaxError("JSON"), "Detalle: SyntaxError"],
+  ])("%s", (e, text) => expect(explain(e)).toContain(text));
+  it("sin conexión", () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(explain(fail(undefined))).toContain("No hay conexión");
   });
 });
 

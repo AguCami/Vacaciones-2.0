@@ -6,6 +6,9 @@ import "./lib/install";
 import "./styles.css";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+import { keepUpdated } from "./lib/update";
+
+keepUpdated();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

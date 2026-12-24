@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // Sube solo: es el número de publicación que lleva GitHub.
+  define: { __VERSION__: JSON.stringify(process.env.GITHUB_RUN_NUMBER ?? "de prueba") },
   build: {
     rolldownOptions: {
       output: {

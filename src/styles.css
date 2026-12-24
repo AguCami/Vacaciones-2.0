@@ -407,6 +407,9 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .idea:has(input:not(:checked)) .stop-text { opacity: 0.8; }
 .ideas-note { font-size: 0.875rem; }
 
+.version { text-align: center; font-size: 0.875rem; font-weight: 600; }
+.version span { display: inline-block; padding: 4px 14px; border-radius: 14px; background: var(--surface); }
+
 /* Mapa */
 
 .shell:has(.map-page) { height: 100dvh; min-height: 0; }

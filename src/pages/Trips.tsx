@@ -57,6 +57,7 @@ export default function Trips() {
           </section>
         )}
         <InstallHint />
+        <p className="version"><span>Versión {__VERSION__}</span></p>
       </main>
 
       {open === "nuevo" && (
