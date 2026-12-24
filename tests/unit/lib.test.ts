@@ -220,6 +220,8 @@ describe("destino", () => {
     bombas: [city("Bombas", "Oromía", "Etiopía", "ET", 9.3, 42), city("Bombas", "Estado de Santa Catarina", "Brasil", "BR", -27.13, -48.51)],
     bombinhas: [city("Bombinhas", "Estado de Santa Catarina", "Brasil", "BR", -27.14, -48.48, 20335)],
     madrid: [city("Madrid", "Cundinamarca", "Colombia", "CO", 4.7, -74.2, 50000), city("Madrid", "Madrid", "España", "ES", 40.4, -3.7, 3200000)],
+    "bombiñas": [city("Bombinasco", "Tesino", "Suiza", "CH", 46.01, 8.83)],
+    "cañuelas": [city("Cañuelas", "Buenos Aires", "Argentina", "AR", -35.05, -58.76, 24380)],
     roma: [city("Roma", "Lacio", "Italia", "IT", 41.9, 12.5, 2300000)],
   };
   const search = async (q: string) => {
@@ -235,5 +237,11 @@ describe("destino", () => {
   });
   it.each(["Bombinhas, Brasil", "bombinhas brasil", "bombinhas santa catarina"])("%s", async (q) => expect(await search(q)).toEqual(["Bombinhas, Brasil"]));
   it("lugares lejanos se ofrecen por separado", async () => expect(await search("Roma y Bombinhas")).toEqual(["Roma, Italia", "Bombinhas, Brasil"]));
+  it("entiende la ñ del portugués sin romper la nuestra", async () => {
+    expect(await search("bombiñas")).toEqual(["Bombinhas, Brasil", "Bombinasco, Suiza"]);
+    expect((await search("Bombiñas, Brasil"))[0]).toBe("Bombinhas, Brasil");
+    expect(await search("bombas y bombiñas")).toContain("Bombas y Bombinhas, Brasil");
+    expect(await search("Cañuelas")).toEqual(["Cañuelas, Argentina"]);
+  });
   it("sin resultados", async () => expect(await search("zzzz")).toEqual([]));
 });

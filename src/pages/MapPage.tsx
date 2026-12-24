@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Car, Footprints, LocateFixed, MapPinPlus, Navigation, Plus, RefreshCw } from "lucide-react";
+import { Car, ExternalLink, Footprints, LocateFixed, MapPinPlus, Navigation, Plus, RefreshCw } from "lucide-react";
 import LeafletMap, { type Line, type Pin } from "../components/LeafletMap";
 import { PlanSheet } from "../components/PlanForm";
+import { TrekSheet } from "../components/TrekSheet";
 import { Choice } from "../components/ui";
 import { shortDay, today } from "../lib/dates";
-import { distance, farFlights, formatDistance, formatLeg, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point, type Stop } from "../lib/geo";
+import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, readTrek, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
+import type { Place, PlanItem } from "../lib/data";
 import { dayNumber, kinds } from "../lib/plan";
 import { toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
@@ -17,7 +19,10 @@ export default function MapPage() {
   const stops = useMemo(() => plan.filter(hasPlace), [plan]);
   const days = [...new Set(stops.map((s) => s.date))];
   const [chosen, setChosen] = useState(() => (days.includes(today()) ? today() : (days[0] ?? "todo")));
-  const day = days.includes(chosen) ? chosen : "todo";
+  const day = chosen === "ida" || days.includes(chosen) ? chosen : "todo";
+  const going = day === "ida";
+  const [trek, setTrek] = useState(() => readTrek(trip.id));
+  const [editingTrek, setEditingTrek] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -26,11 +31,16 @@ export default function MapPage() {
 
   const shown = useMemo(() => (day === "todo" ? stops : stops.filter((s) => s.date === day)), [stops, day]);
   const missing = plan.filter((i) => !hasPlace(i) && (day === "todo" || i.date === day)).length;
+  const from = going ? trek?.from ?? null : null;
+  const to = trip.place.lat != null ? trip.place : trek?.to ?? null;
+  const ends = useMemo<RoutePoint[]>(() => (isPlaced(from) && isPlaced(to)
+    ? [{ id: "salida", kind: "traslado", lat: from.lat, lon: from.lon }, { id: "llegada", kind: "traslado", lat: to.lat, lon: to.lon }] : []), [from, to?.lat, to?.lon]);
   const pins = useMemo<Pin[]>(() => {
+    if (going) return ends.map((p, i) => ({ ...p, label: i ? "B" : "A", title: (i ? to : from)?.name ?? "" }));
     const far = day === "todo" ? new Set<string>() : farFlights(shown);
     return shown.map((s, i) => ({ id: s.id, lat: s.lat, lon: s.lon, label: String(i + 1), title: s.title, away: far.has(s.id) }));
-  }, [shown, day]);
-  const { lines, legs, status, retry } = useRoutes(shown, mode);
+  }, [shown, day, going, ends]);
+  const { lines, legs, status, retry } = useRoutes(going ? ends : shown, going ? "auto" : mode);
   const total = [...legs.values()].reduce((sum, l) => ({ meters: sum.meters + l.meters, seconds: sum.seconds + l.seconds }), { meters: 0, seconds: 0 });
 
   useEffect(() => {
@@ -53,27 +63,50 @@ export default function MapPage() {
   return (
     <main className="map-page">
       <h2 className="sr-only">Mapa del viaje</h2>
-      {days.length > 0 && (
-        <div className="map-bar">
+      <div className="map-bar">
           <Choice
             label="Día" value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
-            options={[...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length > 1 ? [{ value: "todo", label: "Todo el viaje" }] : [])]}
+            options={[{ value: "ida", label: "Cómo llegar" }, ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "Paradas" }] : [])]}
           />
-        </div>
-      )}
+      </div>
 
       <div className="map-area">
         <LeafletMap
-          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} credit={shown.length > 1 ? ROUTE_CREDIT : undefined}
+          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} credit={pins.length > 1 ? ROUTE_CREDIT : undefined}
           center={trip.place.lat != null && trip.place.lon != null ? { lat: trip.place.lat, lon: trip.place.lon } : null}
         />
         <div className="map-tools">
           <button type="button" className="map-btn" onClick={locate} aria-label="Ver dónde estoy"><LocateFixed size={22} /></button>
-          {stops.length > 0 && <button type="button" className="map-btn" onClick={() => setAdding(true)} aria-label="Agregar parada"><Plus size={24} /></button>}
+          {stops.length > 0 && !going && <button type="button" className="map-btn" onClick={() => setAdding(true)} aria-label="Agregar parada"><Plus size={24} /></button>}
         </div>
       </div>
 
-      {stops.length === 0 ? (
+      {going ? (
+        isPlaced(from) && isPlaced(to) ? (
+          <section className="map-panel trek" aria-label="Cómo llegar">
+            <div className="map-summary">
+              <p role="status">
+                {status === "busy" ? "Calculando la ruta…"
+                  : status === "error" ? "No pudimos calcular la ruta. La línea punteada es directa."
+                  : <><strong>{formatLeg(total)}</strong> en auto</>}
+              </p>
+              {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
+              <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>Cambiar salida</button>
+            </div>
+            <p><b>{from.name}</b> → <b>{to.name}</b></p>
+            <p className="muted">El tiempo es de manejo, sin contar paradas ni el cruce de frontera.</p>
+            <div className="actions">
+              <a className="btn btn-primary" href={googleLink(from, to)} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden /> Google Maps</a>
+              <a className="btn" href={wazeLink(to)} target="_blank" rel="noreferrer"><Navigation size={18} aria-hidden /> Waze</a>
+            </div>
+          </section>
+        ) : (
+          <div className="map-empty">
+            <p><strong>¿Desde dónde salen?</strong> Elegí la ciudad y te mostramos el camino hasta {trip.place.name}.</p>
+            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden /> Elegir la salida</button>
+          </div>
+        )
+      ) : stops.length === 0 ? (
         <div className="map-empty">
           <p><strong>Todavía no hay paradas en el mapa.</strong> Agregá lugares al plan con su ubicación y acá ves el recorrido de cada día.</p>
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><MapPinPlus size={20} aria-hidden /> Agregar parada</button>
@@ -126,15 +159,18 @@ export default function MapPage() {
           </ol>
         </section>
       )}
+      {editingTrek && <TrekSheet trek={trek} onSave={setTrek} onClose={() => setEditingTrek(false)} />}
       {adding && <PlanSheet date={day === "todo" ? undefined : day} onClose={() => setAdding(false)} />}
     </main>
   );
 }
 
+const isPlaced = (p: Place | null): p is Place & Point => p?.lat != null && p.lon != null;
+type RoutePoint = Point & Pick<PlanItem, "id" | "kind">;
 const pair = (a: Point, b: Point): [number, number][] => [[a.lat, a.lon], [b.lat, b.lon]];
 
 /** Líneas para dibujar y, por parada, cómo se llega desde la anterior. */
-function useRoutes(stops: Stop[], mode: Mode) {
+function useRoutes(stops: RoutePoint[], mode: Mode) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ key: string; paths: (Path | null)[]; done: boolean }>({ key: "", paths: [], done: false });
   const sections = useMemo(() => roadSections(stops), [stops]);

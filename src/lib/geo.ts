@@ -1,4 +1,4 @@
-import type { PlanItem } from "./data";
+import type { Place, PlanItem } from "./data";
 
 export interface Point { lat: number; lon: number }
 export interface Found extends Point { name: string; detail: string }
@@ -34,7 +34,13 @@ async function cities(q: string, signal: AbortSignal): Promise<City[]> {
 const toFound = (c: City): Found => ({ name: join(c.name, c.country), detail: join(c.region, c.country), lat: c.lat, lon: c.lon });
 
 /** Entiende "Bombinhas", "Bombinhas, Brasil", "Bombinhas Brasil" y "Bombas y Bombinhas". */
-export const searchCities: Search = async (q, _near, signal) => {
+export const searchCities: Search = async (q, near, signal) => {
+  const found = await findCities(q, signal);
+  // "Bombiñas": en portugués ese sonido se escribe con "nh". Si nada se llama justo así, se prueba también de esa forma.
+  if (!/ñ/i.test(q) || found.some((f) => plain(f.name.split(",")[0]) === plain(q))) return found;
+  return [...await searchCities(q.replace(/ñ/gi, "nh"), near, signal), ...found].slice(0, 6);
+};
+async function findCities(q: string, signal: AbortSignal): Promise<Found[]> {
   const whole = await cities(q, signal);
   if (whole.length) return whole.slice(0, 6).map(toFound);
 
@@ -63,7 +69,7 @@ export const searchCities: Search = async (q, _near, signal) => {
     return [{ ...toFound(a), name: join(name, a.country) }, ...group.map(toFound)];
   }
   return lists.flatMap((l) => l.slice(0, 3)).slice(0, 6).map(toFound);
-};
+}
 /** Las que quedan en la provincia o el país que se escribió. */
 function within(list: City[], place: string): City[] {
   const words = plain(place).split(/\s+/);
@@ -182,7 +188,32 @@ function remember(key: string, path: Path) {
     // Sin espacio: la ruta se vuelve a pedir la próxima vez.
   }
 }
-export const clearRoutes = () => localStorage.removeItem(STORE);
+const ORIGINS = "salidas";
+export const clearRoutes = () => {
+  localStorage.removeItem(STORE);
+  localStorage.removeItem(ORIGINS);
+};
+
+/** De dónde sale cada uno puede ser distinto, y suele ser su casa: queda solo en este teléfono. */
+export interface Trek { from: Place; /** Solo si el viaje no tiene ubicado su destino. */ to?: Place }
+function treks(): Record<string, Trek> {
+  try {
+    return JSON.parse(localStorage.getItem(ORIGINS) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+export const readTrek = (tripId: string): Trek | null => treks()[tripId] ?? null;
+export function saveTrek(tripId: string, trek: Trek) {
+  try {
+    localStorage.setItem(ORIGINS, JSON.stringify({ ...treks(), [tripId]: trek }));
+  } catch {
+    // Sin espacio: vale hasta cerrar la pantalla.
+  }
+}
+/** Abre Google Maps con el recorrido completo. */
+export const googleLink = (from: Point, to: Point) =>
+  `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
 
 // Los servidores son comunitarios y piden no pasar de una consulta por segundo.
 let queue: Promise<unknown> = Promise.resolve();
@@ -213,6 +244,8 @@ export async function route(points: Point[], mode: Mode, signal: AbortSignal): P
   for (const server of servers[mode]) {
     try {
       const data = await polite(() => getJson(`${server}/route/v1/driving/${coords}?${params}`, signal), signal);
+      // Si no hay camino por tierra, el servidor lleva la llegada a la calle más cercana, aunque esté en otro continente.
+      if (data.waypoints?.some((w: { distance: number }) => w.distance > 50e3)) throw new Error("Sin camino por tierra");
       const best = data.routes[0];
       const path: Path = {
         line: best.geometry.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]),
