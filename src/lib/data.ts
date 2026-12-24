@@ -25,7 +25,9 @@ export interface Trip {
   /** Cómo llegar. Lo define quien creó el viaje. */
   route?: Route | null;
 }
-export interface Route { from: Place; to: Place }
+/** `via`: paradas del camino, en orden. */
+export interface Route { from: Place; to: Place; via?: Place[] }
+export const MAX_VIA = 8;
 export type TripInput = Pick<Trip, "name" | "place" | "startDate" | "endDate" | "currency">;
 
 export type PlanKind = "vuelo" | "alojamiento" | "traslado" | "comida" | "actividad";

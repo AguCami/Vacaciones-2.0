@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Car, ExternalLink, Footprints, LocateFixed, MapPinPlus, Navigation, Plus, RefreshCw } from "lucide-react";
+import { Car, ExternalLink, Footprints, LocateFixed, MapPinPlus, Navigation, Pencil, Plus, RefreshCw } from "lucide-react";
 import LeafletMap, { type Line, type Pin } from "../components/LeafletMap";
 import { PlanSheet } from "../components/PlanForm";
-import { TrekSheet } from "../components/TrekSheet";
+import { TrekSheet, ViaSheet } from "../components/TrekSheet";
 import { Choice } from "../components/ui";
 import { shortDay, today } from "../lib/dates";
 import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
-import type { Place, PlanItem } from "../lib/data";
+import { MAX_VIA, type Place, type PlanItem } from "../lib/data";
 import { dayNumber, kinds } from "../lib/plan";
 import { toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
@@ -23,6 +23,7 @@ export default function MapPage() {
   const canGo = owner || !!trip.route;
   const day = (chosen === "ida" && canGo) || days.includes(chosen) ? chosen : "todo";
   const going = day === "ida";
+  const [via, setVia] = useState<number | "nueva" | null>(null);
   const [editingTrek, setEditingTrek] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [selected, setSelected] = useState<string | null>(null);
@@ -32,16 +33,20 @@ export default function MapPage() {
 
   const shown = useMemo(() => (day === "todo" ? stops : stops.filter((s) => s.date === day)), [stops, day]);
   const missing = plan.filter((i) => !hasPlace(i) && (day === "todo" || i.date === day)).length;
-  const from = going ? trip.route?.from ?? null : null;
-  const to = trip.route?.to ?? null;
-  const ends = useMemo<RoutePoint[]>(() => (isPlaced(from) && isPlaced(to)
-    ? [{ id: "salida", kind: "traslado", lat: from.lat, lon: from.lon }, { id: "llegada", kind: "traslado", lat: to.lat, lon: to.lon }] : []), [from?.lat, from?.lon, to?.lat, to?.lon]);
+  // La salida, las paradas del camino y la llegada.
+  const way = useMemo<WayPoint[]>(() => {
+    const r = going ? trip.route : null;
+    if (!r) return [];
+    return [r.from, ...(r.via ?? []), r.to].filter(isPlaced).map((p, i, all) => ({
+      id: `camino-${i}`, kind: "traslado", lat: p.lat, lon: p.lon, name: p.name, label: i === 0 ? "A" : i === all.length - 1 ? "B" : String(i),
+    }));
+  }, [going, trip.route]);
   const pins = useMemo<Pin[]>(() => {
-    if (going) return ends.map((p, i) => ({ ...p, label: i ? "B" : "A", title: (i ? to : from)?.name ?? "" }));
+    if (going) return way.map((p) => ({ id: p.id, lat: p.lat, lon: p.lon, label: p.label, title: p.name }));
     const far = day === "todo" ? new Set<string>() : farFlights(shown);
     return shown.map((s, i) => ({ id: s.id, lat: s.lat, lon: s.lon, label: String(i + 1), title: s.title, away: far.has(s.id) }));
-  }, [shown, day, going, ends]);
-  const { lines, legs, status, retry } = useRoutes(going ? ends : shown, going ? "auto" : mode);
+  }, [shown, day, going, way]);
+  const { lines, legs, status, retry } = useRoutes(going ? way : shown, going ? "auto" : mode);
   const total = [...legs.values()].reduce((sum, l) => ({ meters: sum.meters + l.meters, seconds: sum.seconds + l.seconds }), { meters: 0, seconds: 0 });
 
   useEffect(() => {
@@ -67,7 +72,7 @@ export default function MapPage() {
       {(canGo || days.length > 0) && <div className="map-bar">
           <Choice
             label="Día" value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
-            options={[...(canGo ? [{ value: "ida", label: "Cómo llegar" }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "Paradas" }] : [])]}
+            options={[...(canGo ? [{ value: "ida", label: "Cómo llegar" }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "En destino" }] : [])]}
           />
       </div>}
 
@@ -83,22 +88,41 @@ export default function MapPage() {
       </div>
 
       {going ? (
-        isPlaced(from) && isPlaced(to) ? (
+        way.length > 1 ? (
           <section className="map-panel trek" aria-label="Cómo llegar">
             <div className="map-summary">
               <p role="status">
                 {status === "busy" ? "Calculando la ruta…"
                   : status === "error" ? "No pudimos calcular la ruta. La línea punteada es directa."
-                  : <><strong>{formatLeg(total)}</strong> en auto</>}
+                  : <><strong>{formatLeg(total)}</strong><span className="in-car"> manejando</span></>}
               </p>
               {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
               {owner && <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>Cambiar ruta</button>}
             </div>
-            <p><b>{from.name}</b> → <b>{to.name}</b></p>
-            <p className="muted">El tiempo es de manejo, sin contar paradas ni el cruce de frontera.</p>
+            <ol className="stops">
+              {way.map((p, i) => {
+                const leg = legs.get(p.id);
+                const via = i > 0 && i < way.length - 1;
+                return (
+                  <li key={p.id} ref={(el) => { if (el) cards.current.set(p.id, el); else cards.current.delete(p.id); }} className={`stop-card${p.id === selected ? " stop-card-on" : ""}`}>
+                    <button type="button" onClick={() => setSelected(p.id)} aria-pressed={p.id === selected}>
+                      <span className="stop-n">{p.label}</span>
+                      <span className="stop-text">
+                        <strong>{p.name}</strong>
+                        <small className="leg">{i === 0 ? "Salida" : leg ? `A ${formatLeg(leg)}` : "\u00a0"}</small>
+                      </span>
+                    </button>
+                    <span className="stop-links">
+                      <a className="mini" href={wazeLink(p)} target="_blank" rel="noreferrer" aria-label={`Ir con Waze a ${p.name}`}><Navigation size={14} aria-hidden /> Waze</a>
+                      {owner && via && <button type="button" className="mini" onClick={() => setVia(i - 1)} aria-label={`Editar la parada ${p.name}`}><Pencil size={14} aria-hidden /> Editar</button>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
             <div className="actions">
-              <a className="btn btn-primary" href={googleLink(from, to)} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden /> Google Maps</a>
-              <a className="btn" href={wazeLink(to)} target="_blank" rel="noreferrer"><Navigation size={18} aria-hidden /> Waze</a>
+              {owner && way.length < MAX_VIA + 2 && <button type="button" className="btn btn-primary" onClick={() => setVia("nueva")}><MapPinPlus size={18} aria-hidden /> Agregar parada</button>}
+              <a className="btn" href={googleLink(way)} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden /> Google Maps</a>
             </div>
           </section>
         ) : (
@@ -160,6 +184,7 @@ export default function MapPage() {
           </ol>
         </section>
       )}
+      {via != null && <ViaSheet index={via === "nueva" ? undefined : via} onClose={() => setVia(null)} />}
       {editingTrek && <TrekSheet onClose={() => setEditingTrek(false)} />}
       {adding && <PlanSheet date={day === "todo" ? undefined : day} onClose={() => setAdding(false)} />}
     </main>
@@ -168,6 +193,7 @@ export default function MapPage() {
 
 const isPlaced = (p: Place | null): p is Place & Point => p?.lat != null && p.lon != null;
 type RoutePoint = Point & Pick<PlanItem, "id" | "kind">;
+type WayPoint = RoutePoint & { name: string; label: string };
 const pair = (a: Point, b: Point): [number, number][] => [[a.lat, a.lon], [b.lat, b.lon]];
 
 /** Líneas para dibujar y, por parada, cómo se llega desde la anterior. */

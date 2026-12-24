@@ -68,6 +68,19 @@ describe("cómo llegar", () => {
     await assertSucceeds(join("caro", CODE));
     await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { route: null }));
   });
+  it("con hasta 8 paradas ubicadas", async () => {
+    const save = (u: string, via: unknown) => updateDoc(doc(db(u), "trips/t"), { route: { from, to, via } });
+    await assertSucceeds(join("beto", CODE));
+    await assertSucceeds(save("ana", [from]));
+    await assertSucceeds(save("ana", Array(8).fill(from)));
+    await assertSucceeds(join("caro", CODE));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { name: "Bombinhas" }));
+    await assertSucceeds(updateDoc(doc(db("beto"), "trips/t"), { "members.beto": { name: "Beto G" } }));
+    await assertFails(save("beto", [to]));
+    await assertFails(save("ana", Array(9).fill(from)));
+    await assertFails(save("ana", [...Array(7).fill(from), { name: "x", lat: null, lon: null }]));
+    await assertFails(save("ana", "x"));
+  });
   it.each([{ from }, { from, to: { name: "Bombinhas", lat: null, lon: null } }, { from, to, via: to }, { from: { ...from, lat: 200 }, to }, "x"])("rechaza datos inválidos %#", (route) =>
     assertFails(updateDoc(doc(db("ana"), "trips/t"), { route })));
 });

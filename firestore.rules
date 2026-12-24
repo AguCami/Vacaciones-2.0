@@ -25,11 +25,21 @@ service cloud.firestore {
       return p.keys().hasOnly(['name', 'lat', 'lon']) && text(p.name, 120) && validCoords(p);
     }
 
-    // Cómo llegar: de dónde salen y a dónde van, los dos ubicados en el mapa.
+    // Cómo llegar: de dónde salen, a dónde van y hasta 8 paradas en el camino, todo ubicado en el mapa.
+    function located(p) { return validPlace(p) && p.lat != null; }
+    // Corta a propósito: Firestore evalúa hasta 1000 expresiones por cambio.
+    function stop(p) {
+      return p.keys().hasOnly(['name', 'lat', 'lon']) && text(p.name, 120) && p.lat is number && p.lon is number;
+    }
+    function validStop(list, i) { return list.size() <= i || stop(list[i]); }
+    function validStops(l) {
+      return l is list && l.size() <= 8
+        && validStop(l, 0) && validStop(l, 1) && validStop(l, 2) && validStop(l, 3)
+        && validStop(l, 4) && validStop(l, 5) && validStop(l, 6) && validStop(l, 7);
+    }
     function validRoute(r) {
-      return r == null || (r.keys().hasOnly(['from', 'to'])
-        && validPlace(r.from) && r.from.lat != null
-        && validPlace(r.to) && r.to.lat != null);
+      return r == null || (r.keys().hasOnly(['from', 'to', 'via'])
+        && located(r.from) && located(r.to) && validStops(r.get('via', [])));
     }
 
     function validTrip(d) {
@@ -37,7 +47,6 @@ service cloud.firestore {
           'memberIds', 'members', 'inviteCode', 'createdAt', 'route'])
         && text(d.name, 60)
         && validPlace(d.place)
-        && validRoute(d.get('route', null))
         && day(d.startDate) && day(d.endDate) && d.startDate <= d.endDate
         && currency(d.currency)
         && d.inviteCode is string && d.inviteCode.matches('^[A-Z0-9]{12}$')
@@ -61,11 +70,13 @@ service cloud.firestore {
         && after().memberIds == [uid()]
         && after().members.keys().hasOnly([uid()])
         && validMember(after().members[uid()])
-        && after().createdAt == request.time;
+        && after().createdAt == request.time
+        && !('route' in after());
 
       // El dueño edita los datos, renueva la invitación o saca gente (nunca agrega).
       allow update: if signedIn() && before().ownerId == uid() && validTrip(after())
         && changed().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'inviteCode', 'memberIds', 'route'])
+        && (!changed().hasAny(['route']) || validRoute(after().get('route', null)))
         && before().memberIds.hasAll(after().memberIds)
         && uid() in after().memberIds;
 

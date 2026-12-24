@@ -191,8 +191,17 @@ function remember(key: string, path: Path) {
 export const clearRoutes = () => localStorage.removeItem(STORE);
 
 /** Abre Google Maps con el recorrido completo. */
-export const googleLink = (from: Point, to: Point) =>
-  `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;
+export function googleLink(points: Point[]): string {
+  const at = points.map((p) => `${p.lat},${p.lon}`);
+  const params = new URLSearchParams({ api: "1", origin: at[0], destination: at[at.length - 1], travelmode: "driving" });
+  if (at.length > 2) params.set("waypoints", at.slice(1, -1).join("|"));
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+/** En qué lugar de la lista de paradas va una nueva para desviarse lo menos posible. */
+export function bestSlot(points: Point[], p: Point): number {
+  const detour = points.slice(1).map((b, i) => distance(points[i], p) + distance(p, b) - distance(points[i], b));
+  return detour.indexOf(Math.min(...detour));
+}
 
 // Los servidores son comunitarios y piden no pasar de una consulta por segundo.
 let queue: Promise<unknown> = Promise.resolve();

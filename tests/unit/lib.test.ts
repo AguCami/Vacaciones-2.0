@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
 import { bySent, messageId, readMessage } from "../../src/lib/chat";
 import { countdown, daysBetween, range } from "../../src/lib/dates";
-import { distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
+import { bestSlot, googleLink, distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { explain } from "../../src/lib/gemini";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
 import { nextItem, normalizeLink } from "../../src/lib/plan";
@@ -210,6 +210,20 @@ describe("ideas", () => {
     expect(out[1]).toMatchObject({ kind: "actividad", time: "" });
     expect(out[1].title).toHaveLength(100);
     expect(cleanIdeas({ error: 1 }, ["2027-01-10"])).toEqual([]);
+  });
+});
+
+describe("paradas del camino", () => {
+  const jm = { lat: -30.98, lon: -64.09 }, sf = { lat: -31.63, lon: -60.7 }, uru = { lat: -29.76, lon: -57.09 }, poa = { lat: -30.03, lon: -51.23 }, bom = { lat: -27.15, lon: -48.49 };
+  it("cada una va donde menos desvía", () => {
+    expect(bestSlot([jm, bom], uru)).toBe(0);
+    expect(bestSlot([jm, uru, bom], poa)).toBe(1);
+    expect(bestSlot([jm, uru, poa, bom], sf)).toBe(0);
+  });
+  it("pasan a Google Maps en orden", () => {
+    const q = new URL(googleLink([jm, uru, poa, bom])).searchParams;
+    expect([q.get("origin"), q.get("waypoints"), q.get("destination")]).toEqual(["-30.98,-64.09", "-29.76,-57.09|-30.03,-51.23", "-27.15,-48.49"]);
+    expect(new URL(googleLink([jm, bom])).searchParams.has("waypoints")).toBe(false);
   });
 });
 
