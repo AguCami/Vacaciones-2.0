@@ -3,6 +3,7 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, Cl
 import type { Trip } from "../lib/data";
 import { shortDay, today, weekday } from "../lib/dates";
 import { forecast, forecastFrom, sky, type Day, type Sky } from "../lib/weather";
+import { t } from "../lib/i18n";
 
 const icons: Record<Sky, LucideIcon> = {
   sol: Sun, algo: CloudSun, nublado: Cloud, niebla: CloudFog, llovizna: CloudDrizzle, lluvia: CloudRain, nieve: CloudSnow, tormenta: CloudLightning,
@@ -27,18 +28,18 @@ export function Weather({ trip, owner }: { trip: Trip; owner: boolean }) {
 
   return (
     <section className="card">
-      <h2 className="card-title">Clima en {trip.place.name.split(",")[0]}</h2>
+      <h2 className="card-title">{t("Clima en {0}", trip.place.name.split(",")[0])}</h2>
       {lat == null ? (
-        <p className="muted">Para verlo, editá el viaje y elegí el destino de la lista de ciudades.</p>
+        <p className="muted">{t("Para verlo, editá el viaje y elegí el destino de la lista de ciudades.")}</p>
       ) : now < from ? (
-        <p className="muted">El pronóstico aparece a partir del {shortDay(from)}, 15 días antes de salir.</p>
+        <p className="muted">{t("El pronóstico aparece a partir del {0}, 15 días antes de salir.", shortDay(from))}</p>
       ) : days === "error" ? (
-        <p className="muted">El pronóstico no está disponible en este momento.</p>
+        <p className="muted">{t("El pronóstico no está disponible en este momento.")}</p>
       ) : days === null ? (
-        <div className="weather weather-wait" role="status" aria-label="Cargando el pronóstico" />
+        <div className="weather weather-wait" role="status" aria-label={t("Cargando el pronóstico")} />
       ) : (
         <>
-          <ol className="weather" tabIndex={0} aria-label="Pronóstico por día">
+          <ol className="weather" tabIndex={0} aria-label={t("Pronóstico por día")}>
             {shown.map((d) => {
               const { sky: s, label } = sky(d.code);
               const Icon = icons[s];
@@ -47,12 +48,12 @@ export function Weather({ trip, owner }: { trip: Trip; owner: boolean }) {
                   <span className="weather-day">{weekday(d.date)} {Number(d.date.slice(8))}</span>
                   <Icon size={26} aria-label={label} className={`sky sky-${s}`} />
                   <span><strong>{Math.round(d.max)}°</strong> <span className="muted">{Math.round(d.min)}°</span></span>
-                  <span className="weather-rain">{d.rain != null && d.rain >= 20 ? <><Droplet size={12} aria-label="Probabilidad de lluvia" />{d.rain}%</> : "\u00a0"}</span>
+                  <span className="weather-rain">{d.rain != null && d.rain >= 20 ? <><Droplet size={12} aria-label={t("Probabilidad de lluvia")} />{d.rain}%</> : "\u00a0"}</span>
                 </li>
               );
             })}
           </ol>
-          <p className="credit">Datos de <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>
+          <p className="credit">{t("Datos de ")}<a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("Open-Meteo")}</a></p>
         </>
       )}
     </section>

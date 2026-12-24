@@ -11,7 +11,7 @@ const fold = (s: string) => [...s].map((c) => { const f = c.normalize("NFD")[0].
 const pesos = new Set(["ARS", "UYU", "CLP", "COP", "MXN"]);
 const coins: [string, string][] = [
   ["UYU", "uyu|pesos? uruguayos?"], ["CLP", "clp|pesos? chilenos?"], ["COP", "cop|pesos? colombianos?"], ["MXN", "mxn|pesos? mexicanos?"],
-  ["ARS", "ars|pesos? argentinos?"], ["USD", "usd|u\\$s|us\\$|u\\$d|dolar(?:es)?"], ["BRL", "brl|r\\$|real(?:es)?|reais"], ["EUR", "eur|euros?|€"],
+  ["ARS", "ars|pesos? argentinos?"], ["USD", "usd|u\\$s|us\\$|u\\$d|dolar(?:es)?|dollars?"], ["BRL", "brl|r\\$|real(?:es)?|reais"], ["EUR", "eur|euros?|€"],
   ["PYG", "pyg|guarani(?:es)?"], ["BOB", "bob|bolivianos?"], ["PEN", "pen|soles"], ["GBP", "gbp|libras?|£"], ["$", "pesos?|\\$"],
 ];
 const coin = coins.map(([, words]) => words).join("|");
@@ -20,9 +20,15 @@ const number = "\\d[\\d.,]*\\d|\\d";
 const money = new RegExp(`(?<![\\w/.,$-])(?:(${coin})\\s*)?(${number})(?![\\d/-])(?:\\s*(mil|k|lucas?)(?![a-z]))?(?:\\s*(?:de\\s+)?(${coin})(?![a-z]))?(?![a-z])`, "g");
 
 const months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** En portugués e inglés, en el mismo orden. */
+const otherMonths = [
+  ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+  ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"],
+];
+const monthOf = (w: string) => (w === "setiembre" ? 9 : Math.max(...[months, ...otherMonths].map((l) => l.indexOf(w))) + 1);
 const lead = "(?:(?:\\bel\\s+|\\bdel\\s+)(?:dia\\s+)?)?";
 const numeric = new RegExp(`${lead}(?<![\\d/.,-])(\\d{1,2})([/-])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?(?![\\d/-])(?!\\s*(?:kg|kilos?|docenas?|litros?)\\b)`);
-const written = new RegExp(`${lead}\\b(\\d{1,2})\\s+de\\s+(${months.join("|")}|setiembre)(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?\\b`);
+const written = new RegExp(`${lead}\\b(\\d{1,2})\\s+(?:de\\s+(${[...months, ...otherMonths[0]].join("|")}|setiembre)|(?:of\\s+)?(${otherMonths[1].join("|")}))\\b(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?\\b`);
 
 const shift = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 function toDate(d: number, m: number, y: number): string | null {
@@ -54,17 +60,17 @@ export function readMessage(message: string, trip: Group, me: string, now: strin
   const found = n ?? w;
   if (found) {
     const day = Number(found[1]);
-    const month = n ? Number(n[3]) : w![2] === "setiembre" ? 9 : months.indexOf(w![2]) + 1;
-    const year = n ? n[4] : w![3];
+    const month = n ? Number(n[3]) : monthOf(w![2] ?? w![3]);
+    const year = n ? n[4] : w![4];
     const read = year ? toDate(day, month, Number(year.length === 2 ? `20${year}` : year)) : pickYear(day, month, trip, now);
     if (read) {
       date = read;
       cut(found.index, found[0].length);
     }
   } else {
-    const word = /\b(hoy|ayer|anteayer|antes de ayer)\b/.exec(flat);
+    const word = /\b(hoy|ayer|anteayer|antes de ayer|hoje|ontem|anteontem|today|yesterday)\b/.exec(flat);
     if (word) {
-      date = shift(now, word[1] === "hoy" ? 0 : word[1] === "ayer" ? -1 : -2);
+      date = shift(now, /^(hoy|hoje|today)$/.test(word[1]) ? 0 : /^(ayer|ontem|yesterday)$/.test(word[1]) ? -1 : -2);
       cut(word.index, word[0].length);
     }
   }
@@ -83,8 +89,10 @@ export function readMessage(message: string, trip: Group, me: string, now: strin
   const { payer, others } = people(trip, me);
   // "Le pagué a Beto" y "Beto me pagó" saldan una deuda: no son un gasto para dividir.
   const rest = flat.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
-  const paid = /^(?:yo )?(?:le )?(?:pague|devolvi|transferi|pase|di) a (.+)$/.exec(rest) ?? /^(?:yo )?a (.+?) le (?:pague|devolvi|transferi|pase|di)$/.exec(rest);
-  const got = /^(.+?) me (?:pago|devolvio|transfirio|paso|dio)$/.exec(rest) ?? /^me (?:pago|devolvio|transfirio|paso|dio) (.+)$/.exec(rest);
+  const paid = /^(?:yo )?(?:le )?(?:pague|devolvi|transferi|pase|di) a (.+)$/.exec(rest) ?? /^(?:yo )?a (.+?) le (?:pague|devolvi|transferi|pase|di)$/.exec(rest)
+    ?? /^(?:eu )?(?:paguei|devolvi|transferi) (?:a|ao|para|pra) (?:o |a )?(.+)$/.exec(rest) ?? /^(?:i )?paid (?:back )?(.+)$/.exec(rest);
+  const got = /^(.+?) me (?:pago|devolvio|transfirio|paso|dio)$/.exec(rest) ?? /^me (?:pago|devolvio|transfirio|paso|dio) (.+)$/.exec(rest)
+    ?? /^(?:o |a )?(.+?) me (?:pagou|devolveu|transferiu)$/.exec(rest) ?? /^(.+?) paid me(?: back)?$/.exec(rest);
   const other = payer(paid?.[1] ?? got?.[1] ?? "");
   if (other && other !== me) {
     return { kind: "pago", title: "Pago", cents: amount.cents, currency, date, paidBy: paid ? me : other, splitBetween: [paid ? other : me] };
@@ -92,7 +100,7 @@ export function readMessage(message: string, trip: Group, me: string, now: strin
 
   let paidBy = me;
   for (const { name, uid } of others) {
-    const m = new RegExp(`(?:\\b(?:lo |la )?pago ${name}(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])${name} (?:lo |la )?pago\\b)`, "u").exec(flat);
+    const m = new RegExp(`(?:\\b(?:lo |la )?(?:pago|pagou|paid by) ${name}(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])${name} (?:lo |la )?(?:pago|pagou|paid)\\b)`, "u").exec(flat);
     if (m) {
       paidBy = uid;
       cut(m.index, m[0].length);
@@ -100,18 +108,18 @@ export function readMessage(message: string, trip: Group, me: string, now: strin
     }
   }
   let splitBetween = [...trip.memberIds];
-  const among = /\bentre (.+)$/.exec(flat);
+  const among = /\b(?:entre|between) (.+)$/.exec(flat);
   if (among) {
-    const names = among[1].replace(/[^\p{L}\p{N}, ]/gu, " ").split(/,| y | e /).map((s) => s.trim()).filter(Boolean);
+    const names = among[1].replace(/[^\p{L}\p{N}, ]/gu, " ").split(/,| y | e | and /).map((s) => s.trim()).filter(Boolean);
     const uids = names.map(payer);
-    const all = /^(todos|todas)$/.test(names.join());
+    const all = /^(todos|todas|everyone|all)$/.test(names.join());
     if (all || (names.length > 0 && uids.every(Boolean))) {
       if (!all) splitBetween = trip.memberIds.filter((id) => uids.includes(id));
       cut(among.index, among[0].length);
     }
   }
 
-  const filler = /^(?:(?:gaste|gastamos|pague|pagamos|puse|en|de|del|por|para|el)(?![\p{L}\p{N}])|[\s.,;:·-])+/u;
+  const filler = /^(?:(?:gaste|gastamos|pague|pagamos|puse|gastei|paguei|spent|en|em|no|na|on|de|del|por|para|el)(?![\p{L}\p{N}])|[\s.,;:·-])+/u;
   const start = filler.exec(flat)?.[0].length ?? 0;
   const title = text.slice(start).replace(/\s+/g, " ").replace(/(?:[\s.,;:·-]|\s(?:de|en|el|del|por|y))+$/iu, "").replace(/ ([.,;:])/g, "$1").trim().slice(0, 100);
   if (!/[\p{L}\p{N}]/u.test(title)) return { missing: "titulo" };
@@ -123,7 +131,7 @@ function people(trip: Group, me: string) {
   const full = trip.memberIds.map((uid) => ({ uid, name: fold((trip.members[uid]?.name ?? "").normalize("NFC")).replace(/\s+/g, " ").trim() })).filter((p) => p.name);
   const first = full.map((p) => ({ uid: p.uid, name: p.name.split(" ")[0] })).filter((p, _, all) => all.filter((o) => o.name === p.name).length === 1);
   const known = [...full, ...first];
-  const payer = (name: string) => (/^(yo|mi)$/.test(name) ? me : known.find((p) => p.name === name)?.uid);
+  const payer = (name: string) => (/^(yo|mi|eu|mim|me|i)$/.test(name) ? me : known.find((p) => p.name === name)?.uid);
   const others = known.filter((p) => p.uid !== me).map((p) => ({ uid: p.uid, name: p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }));
   return { payer, others };
 }

@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Download, Plane, Plus, Share2, Ticket } from "lucide-react";
+import { SettingsSheet } from "../components/Settings";
 import { TripForm } from "../components/TripForm";
-import { Avatar, Empty, Field, Loading, People, Sheet, useCloseSheet } from "../components/ui";
-import { closeSession, rename, useAuth, useMe } from "../lib/auth";
-import { cleanCode, createTrip, renameInTrips, useTrips, type Trip } from "../lib/data";
+import { Avatar, Empty, Field, Loading, People, Sheet } from "../components/ui";
+import { useMe } from "../lib/auth";
+import { cleanCode, createTrip, useTrips, type Trip } from "../lib/data";
 import { countdown, range, today } from "../lib/dates";
 import { useInstall } from "../lib/install";
 import { toast } from "../lib/toast";
+import { t } from "../lib/i18n";
 
 export default function Trips() {
   const me = useMe();
@@ -21,8 +23,8 @@ export default function Trips() {
 
   const actions = (
     <div className="actions actions-stack">
-      <button type="button" className="btn btn-primary" onClick={() => setOpen("nuevo")}><Plus size={20} aria-hidden /> Crear viaje</button>
-      <button type="button" className="btn" onClick={() => setOpen("codigo")}><Ticket size={20} aria-hidden /> Tengo una invitación</button>
+      <button type="button" className="btn btn-primary" onClick={() => setOpen("nuevo")}><Plus size={20} aria-hidden />{t(" Crear viaje")}</button>
+      <button type="button" className="btn" onClick={() => setOpen("codigo")}><Ticket size={20} aria-hidden />{t(" Tengo una invitación")}</button>
     </div>
   );
 
@@ -30,53 +32,53 @@ export default function Trips() {
     <>
       <header className="home-bar">
         <img src="/logo.webp" alt="" width={96} height={96} />
-        <h1>Rumbo</h1>
-        <button type="button" className="avatar-btn" onClick={() => setOpen("perfil")}><span className="sr-only">Tu cuenta</span><Avatar uid={me.uid} name={me.name} /></button>
+        <h1>{t("Rumbo")}</h1>
+        <button type="button" className="avatar-btn" onClick={() => setOpen("perfil")}><span className="sr-only">{t("Tu cuenta")}</span><Avatar uid={me.uid} name={me.name} /></button>
       </header>
 
       <main className="page">
         {status === "loading" && <Loading />}
-        {status === "error" && <p className="card error" role="alert">No pudimos cargar tus viajes. Revisá la conexión y volvé a abrir la app.</p>}
+        {status === "error" && <p className="card error" role="alert">{t("No pudimos cargar tus viajes. Revisá la conexión y volvé a abrir la app.")}</p>}
         {status === "ready" && trips.length === 0 && (
           <section className="glass">
-            <Empty icon={<Plane size={32} />} title="Tu primer viaje" text="Creá uno e invitá al grupo con un link, o sumate a uno que ya exista." />
+            <Empty icon={<Plane size={32} />} title={t("Tu primer viaje")} text={t("Creá uno e invitá al grupo con un link, o sumate a uno que ya exista.")} />
             {actions}
           </section>
         )}
         {next.length > 0 && (
           <section className="stack">
-            <h2 className="section">Tus viajes</h2>
+            <h2 className="section">{t("Tus viajes")}</h2>
             {next.map((t) => <TripTicket key={t.id} trip={t} />)}
           </section>
         )}
         {status === "ready" && trips.length > 0 && actions}
         {past.length > 0 && (
           <section className="stack">
-            <h2 className="section">Anteriores</h2>
+            <h2 className="section">{t("Anteriores")}</h2>
             {past.map((t) => <TripTicket key={t.id} trip={t} />)}
           </section>
         )}
         <InstallHint />
-        <p className="version"><span>Versión {__VERSION__}</span></p>
+        <p className="version"><span>{t("Versión {0}", __VERSION__)}</span></p>
       </main>
 
       {open === "nuevo" && (
-        <Sheet title="Crear viaje" onClose={close}>
+        <Sheet title={t("Crear viaje")} onClose={close}>
           <TripForm
-            action="Crear viaje"
+            action={t("Crear viaje")}
             onSave={async (input) => {
               try {
                 navigate(`/viaje/${await createTrip(me, input)}`);
               } catch (e) {
                 console.error(e);
-                toast("No se pudo crear el viaje. Revisá la conexión y probá de nuevo.");
+                toast(t("No se pudo crear el viaje. Revisá la conexión y probá de nuevo."));
               }
             }}
           />
         </Sheet>
       )}
-      {open === "codigo" && <Sheet title="Sumarme a un viaje" onClose={close}><CodeForm /></Sheet>}
-      {open === "perfil" && <Sheet title="Tu cuenta" onClose={close}><Profile trips={trips} /></Sheet>}
+      {open === "codigo" && <Sheet title={t("Sumarme a un viaje")} onClose={close}><CodeForm /></Sheet>}
+      {open === "perfil" && <SettingsSheet onClose={close} />}
     </>
   );
 }
@@ -112,57 +114,11 @@ function CodeForm() {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
-        <Field label="Link o código de invitación" hint="Te lo pasa cualquiera del grupo.">
+        <Field label={t("Link o código de invitación")} hint={t("Te lo pasa cualquiera del grupo.")}>
           <input value={text} onChange={(e) => setText(e.target.value)} required autoCapitalize="characters" autoCorrect="off" autoComplete="off" enterKeyHint="go" />
         </Field>
       </div>
-      <div className="sheet-foot"><button className="btn btn-primary btn-wide" disabled={!cleanCode(text)}>Continuar</button></div>
-    </form>
-  );
-}
-
-function Profile({ trips }: { trips: Trip[] }) {
-  const me = useMe();
-  const { refresh } = useAuth();
-  const close = useCloseSheet();
-  const [name, setName] = useState(me.name);
-  const [busy, setBusy] = useState(false);
-  const clean = name.trim();
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await rename(clean);
-      await renameInTrips(trips, me, clean);
-      refresh();
-      close();
-    } catch (error) {
-      console.error(error);
-      toast("No se pudo cambiar el nombre. Revisá la conexión y probá de nuevo.");
-      setBusy(false);
-    }
-  }
-  async function leave() {
-    setBusy(true);
-    if (!(await closeSession())) {
-      toast("Hay cambios sin enviar. Conectate a internet antes de cerrar la sesión.");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="sheet-form" onSubmit={submit}>
-      <div className="sheet-body form">
-        <Field label="Tu nombre" hint="Se actualiza en todos tus viajes.">
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} autoComplete="name" />
-        </Field>
-        <p className="muted">Entraste como {me.email}</p>
-      </div>
-      <div className="sheet-foot actions">
-        <button type="button" className="btn" onClick={leave} disabled={busy}>Cerrar sesión</button>
-        <button className="btn btn-primary" disabled={busy || !clean || clean === me.name}>Guardar</button>
-      </div>
+      <div className="sheet-foot"><button className="btn btn-primary btn-wide" disabled={!cleanCode(text)}>{t("Continuar")}</button></div>
     </form>
   );
 }
@@ -175,11 +131,11 @@ function InstallHint() {
       <Download size={22} aria-hidden />
       {kind === "boton" ? (
         <>
-          <p><strong>Tenela en tu teléfono</strong><br />Se abre como cualquier app, con su ícono.</p>
-          <button type="button" className="btn" onClick={install}>Instalar</button>
+          <p><strong>{t("Tenela en tu teléfono")}</strong><br />{t("Se abre como cualquier app, con su ícono.")}</p>
+          <button type="button" className="btn" onClick={install}>{t("Instalar")}</button>
         </>
       ) : (
-        <p><strong>Tenela en tu teléfono</strong><br />Tocá <Share2 size={16} aria-label="Compartir" /> y después "Agregar a inicio".</p>
+        <p><strong>{t("Tenela en tu teléfono")}</strong><br />{t("Tocá ")}<Share2 size={16} aria-label={t("Compartir")} />{t(" y después \"Agregar a inicio\".")}</p>
       )}
     </aside>
   );

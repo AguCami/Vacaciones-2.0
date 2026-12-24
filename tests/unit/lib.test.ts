@@ -1,4 +1,6 @@
 import { along, brandOf, headsWest, measure, mergeStops, moreSpots, pointAt, servicesAlong, swapService } from "../../src/lib/road";
+import pt from "../../src/lang/pt";
+import en from "../../src/lang/en";
 import type { Place } from "../../src/lib/data";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
@@ -11,6 +13,18 @@ import { nextItem, normalizeLink } from "../../src/lib/plan";
 import { cleanTicket } from "../../src/lib/ticket";
 import { sky } from "../../src/lib/weather";
 import type { PlanItem } from "../../src/lib/data";
+
+describe("idiomas", () => {
+  const files = import.meta.glob("../../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const used = new Set(Object.entries(files).filter(([f]) => !f.includes("/lang/") && !f.endsWith("i18n.ts"))
+    .flatMap(([, code]) => [...code.matchAll(/\bt\(("(?:[^"\\]|\\.)*")/g)].map((m) => (JSON.parse(m[1]) as string).trim())));
+  const holes = (s: string) => [...s.matchAll(/\{\d\}/g)].map(String).sort().join();
+  it.each([["pt", pt], ["en", en]])("%s tiene todos los textos, con los mismos huecos", (_, words) => {
+    expect(used.size).toBeGreaterThan(400);
+    expect([...used].filter((k) => !words[k] || holes(k) !== holes(words[k]))).toEqual([]);
+    expect(Object.keys(words).filter((k) => !used.has(k) && k !== "moneda" && k !== "fecha")).toEqual([]);
+  });
+});
 
 describe("parseAmount", () => {
   it.each([

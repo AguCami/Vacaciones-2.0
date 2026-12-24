@@ -154,6 +154,16 @@ service cloud.firestore {
       }
     }
 
+    // Foto de perfil, chica y en el mismo documento. Se puede ver la de alguien conocido, nunca listarlas.
+    match /people/{userId} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['photo'])
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 40000
+        && request.resource.data.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$');
+      allow delete: if signedIn() && uid() == userId;
+    }
+
     // El código funciona como llave: se puede consultar uno conocido, nunca listarlos.
     match /invites/{code} {
       function validInvite(d) {

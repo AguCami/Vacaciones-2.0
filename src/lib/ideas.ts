@@ -1,6 +1,7 @@
 import type { PlanItem, Trip } from "./data";
 import { addDays, daysBetween, longDay, today } from "./dates";
 import { askGemini } from "./gemini";
+import { answerIn } from "./i18n";
 
 export interface Idea { kind: "actividad" | "comida"; title: string; date: string; time: string; place: string; search: string; notes: string }
 
@@ -23,7 +24,7 @@ export function ideasPrompt(trip: Pick<Trip, "place">, days: string[], wish: str
     `Preferencias del grupo, entre comillas: ${JSON.stringify(wish.trim() || "variado y sin apuro")}.`,
     `${days.length === 1 ? "Entre 3 y 5" : "2 o 3"} propuestas por día, entre actividades y comidas, cercanas entre sí y en un orden cómodo.`,
     "Usá solo lugares reales de los que estés seguro. Si no estás seguro de un local, proponé la zona o la playa.",
-    "Escribí en español rioplatense, corto y claro. En notes, una sola frase útil, sin precios ni horarios de apertura.",
+    `Escribí title, place y notes en ${answerIn}, corto y claro. En notes, una sola frase útil, sin precios ni horarios de apertura.`,
     "En search, el nombre del lugar como figura en el mapa, con su ciudad y país.",
   ].filter(Boolean).join("\n");
 }

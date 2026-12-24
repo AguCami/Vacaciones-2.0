@@ -150,3 +150,30 @@ describe("contenido", () => {
     await assertSucceeds(setDoc(doc(db("beto"), "trips/t/packing/1"), item));
   });
 });
+
+describe("fotos de perfil", () => {
+  const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const put = (as: string, uid: string, data: object) => setDoc(doc(db(as), "people", uid), data);
+  it("cada uno pone y saca solo la suya", async () => {
+    await assertSucceeds(put("ana", "ana", { photo }));
+    await assertFails(put("eva", "ana", { photo }));
+    await assertFails(deleteDoc(doc(db("eva"), "people/ana")));
+    await assertSucceeds(deleteDoc(doc(db("ana"), "people/ana")));
+  });
+  it("se ve con cuenta, y no se pueden listar", async () => {
+    await assertSucceeds(put("ana", "ana", { photo }));
+    await assertSucceeds(getDoc(doc(db("beto"), "people/ana")));
+    await assertSucceeds(getDoc(doc(db("beto"), "people/nadie")));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as any, "people/ana")));
+    await assertFails(getDocs(collection(db("beto"), "people")));
+  });
+  it("solo acepta una foto chica, no links ni otros datos", async () => {
+    const start = "data:image/jpeg;base64,";
+    await assertSucceeds(put("ana", "ana", { photo: start + "A".repeat(40000 - start.length) }));
+    await assertFails(put("ana", "ana", { photo: start + "A".repeat(40001 - start.length) }));
+    await assertFails(put("ana", "ana", { photo: "https://example.com/foto.jpg" }));
+    await assertFails(put("ana", "ana", { photo: "data:image/svg+xml;base64,AAAA" }));
+    await assertFails(put("ana", "ana", { photo, email: "ana@example.com" }));
+    await assertFails(put("ana", "ana", { photo: 5 }));
+  });
+});

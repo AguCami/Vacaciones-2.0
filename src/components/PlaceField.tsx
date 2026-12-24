@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent 
 import { Check, MapPin, MapPinPlus, Search as SearchIcon } from "lucide-react";
 import type { Place } from "../lib/data";
 import type { Found, Point, Search } from "../lib/geo";
+import { t } from "../lib/i18n";
 
 const MapPicker = lazy(() => import("./MapPicker"));
 
@@ -85,15 +86,15 @@ export function PlaceField({ label, placeholder, value, onChange, search, live, 
         />
         {!live && (
           <button type="button" className="btn" onClick={() => run(value.name)} disabled={value.name.trim().length < 2 || state === "busy"}>
-            <SearchIcon size={18} aria-hidden /> Buscar
+            <SearchIcon size={18} aria-hidden />{t(" Buscar")}
           </button>
         )}
       </div>
 
       <div aria-live="polite">
-        {state === "busy" && <p className="field-hint">Buscando…</p>}
-        {state === "error" && <p className="field-hint">El buscador no respondió. Podés guardar igual{pickFrom !== undefined && " o marcar el punto en el mapa"}.</p>}
-        {results?.length === 0 && <p className="field-hint">No encontramos ese lugar. Probá con otro nombre{pickFrom !== undefined && " o marcalo en el mapa"}.</p>}
+        {state === "busy" && <p className="field-hint">{t("Buscando…")}</p>}
+        {state === "error" && <p className="field-hint">{t("El buscador no respondió. Podés guardar igual{0}.", pickFrom !== undefined ? t(" o marcar el punto en el mapa") : "")}</p>}
+        {results?.length === 0 && <p className="field-hint">{t("No encontramos ese lugar. Probá con otro nombre{0}.", pickFrom !== undefined ? t(" o marcalo en el mapa") : "")}</p>}
       </div>
       {results && results.length > 0 && (
         <ul className="results">
@@ -110,10 +111,10 @@ export function PlaceField({ label, placeholder, value, onChange, search, live, 
 
       {!results && state === "idle" && (
         <div className="place-state">
-          {located && <span className="located"><Check size={16} aria-hidden /> Ubicado en el mapa</span>}
+          {located && <span className="located"><Check size={16} aria-hidden />{t(" Ubicado en el mapa")}</span>}
           {pickFrom !== undefined && (
             <button type="button" className="link-btn" onClick={() => setPicking(true)}>
-              <MapPinPlus size={16} aria-hidden /> {located ? "Ajustar en el mapa" : "Marcar en el mapa"}
+              <MapPinPlus size={16} aria-hidden /> {located ? t("Ajustar en el mapa") : t("Marcar en el mapa")}
             </button>
           )}
         </div>

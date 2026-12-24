@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Point } from "../lib/geo";
+import { t } from "../lib/i18n";
 
 /** `away`: queda fuera del encuadre inicial, como el aeropuerto de otra ciudad. */
 export interface Pin extends Point { id: string; label: string; title: string; away?: boolean }
@@ -26,7 +27,7 @@ export function useLeaflet(start: Point | null, zoom: number, onReady?: (map: L.
     m.attributionControl.setPrefix(false);
     L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(m);
     // Los botones solo ayudan donde no hay pellizco.
-    if (matchMedia("(pointer: fine)").matches) L.control.zoom({ position: "topright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(m);
+    if (matchMedia("(pointer: fine)").matches) L.control.zoom({ position: "topright", zoomInTitle: t("Acercar"), zoomOutTitle: t("Alejar") }).addTo(m);
     map.current = m;
     const resize = new ResizeObserver(() => m.invalidateSize());
     resize.observe(box.current!);
@@ -60,7 +61,7 @@ export default function LeafletMap({ pins, lines, selected, onSelect, me, center
       const active = p.id === selected;
       L.marker([p.lat, p.lon], {
         icon: L.divIcon({ className: `pin${active ? " pin-on" : ""}`, html: `<span>${p.label}</span>`, iconSize: [36, 36], iconAnchor: [18, 18] }),
-        title: p.title, alt: `Parada ${p.label}: ${p.title}`, zIndexOffset: active ? 1000 : 0,
+        title: p.title, alt: t("Parada {0}: {1}", p.label, p.title), zIndexOffset: active ? 1000 : 0,
       }).on("click", () => select.current(p.id)).addTo(layer);
     }
     return () => { layer.remove(); };
@@ -97,7 +98,7 @@ export default function LeafletMap({ pins, lines, selected, onSelect, me, center
   useEffect(() => {
     if (!me) return;
     const dot = L.marker([me.lat, me.lon], {
-      icon: L.divIcon({ className: "me-dot", iconSize: [20, 20] }), title: "Estás acá", alt: "Tu ubicación", interactive: false, zIndexOffset: 500,
+      icon: L.divIcon({ className: "me-dot", iconSize: [20, 20] }), title: t("Estás acá"), alt: t("Tu ubicación"), interactive: false, zIndexOffset: 500,
     }).addTo(map.current!);
     map.current!.setView([me.lat, me.lon], Math.max(map.current!.getZoom(), 14));
     return () => { dot.remove(); };
@@ -109,7 +110,7 @@ export default function LeafletMap({ pins, lines, selected, onSelect, me, center
     if (!shown) return;
     const m = L.marker([0, 0], {
       icon: L.divIcon({ className: "jeep", html: '<img src="/jeep.webp" alt="" width="68" height="31">', iconSize: [68, 31], iconAnchor: [34, 30] }),
-      title: "Nuestro auto", alt: "Nuestro auto", interactive: false, keyboard: false, zIndexOffset: 2000,
+      title: t("Nuestro auto"), alt: t("Nuestro auto"), interactive: false, keyboard: false, zIndexOffset: 2000,
     });
     jeep.current = m;
     return () => { m.remove(); jeep.current = null; };

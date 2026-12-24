@@ -1,21 +1,13 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
 import "@fontsource-variable/figtree";
 import "./lib/install";
 import "./styles.css";
-import App from "./App";
-import { AuthProvider } from "./lib/auth";
+import { loadLanguage } from "./lib/i18n";
+import { applyTheme } from "./lib/theme";
 import { keepUpdated } from "./lib/update";
 
+applyTheme();
 keepUpdated();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </BrowserRouter>
-  </StrictMode>,
-);
+// Las pantallas se cargan con el idioma ya listo. Si el idioma no baja, se muestran en español.
+await loadLanguage().catch((error) => console.error(error));
+await import("./start");

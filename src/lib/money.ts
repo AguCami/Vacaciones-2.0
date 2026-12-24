@@ -1,3 +1,5 @@
+import { locale, t } from "./i18n";
+
 export interface Expense {
   id: string;
   kind: "gasto" | "pago";
@@ -13,8 +15,8 @@ export interface Expense {
 type Split = Pick<Expense, "cents" | "paidBy" | "splitBetween">;
 
 export const currencies = [
-  ["ARS", "Peso argentino"], ["USD", "Dólar"], ["BRL", "Real"], ["EUR", "Euro"], ["UYU", "Peso uruguayo"], ["CLP", "Peso chileno"],
-  ["PYG", "Guaraní"], ["BOB", "Boliviano"], ["PEN", "Sol"], ["COP", "Peso colombiano"], ["MXN", "Peso mexicano"], ["GBP", "Libra"],
+  ["ARS", t("Peso argentino")], ["USD", t("Dólar")], ["BRL", t("Real")], ["EUR", t("Euro")], ["UYU", t("Peso uruguayo")], ["CLP", t("Peso chileno")],
+  ["PYG", t("Guaraní")], ["BOB", t("Boliviano")], ["PEN", t("Sol")], ["COP", t("Peso colombiano")], ["MXN", t("Peso mexicano")], ["GBP", t("Libra")],
 ] as const;
 export const currencyName = (code: string) => currencies.find(([c]) => c === code)?.[1] ?? code;
 
@@ -94,7 +96,7 @@ export function settle(bal: Record<string, number>): Transfer[] {
 const sharesSign = new Set(["USD", "UYU", "CLP", "COP", "MXN"]);
 
 export function formatMoney(cents: number, currency: string): string {
-  return new Intl.NumberFormat("es-AR", {
+  return new Intl.NumberFormat(locale, {
     style: "currency", currency, currencyDisplay: sharesSign.has(currency) ? "symbol" : "narrowSymbol",
     minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2,
   }).format(cents / 100);

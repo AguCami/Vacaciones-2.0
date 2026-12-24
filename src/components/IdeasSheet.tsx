@@ -11,9 +11,10 @@ import { dayNumber, kinds } from "../lib/plan";
 import { save, toast } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { Choice, Field, Sheet, useCloseSheet } from "./ui";
+import { t } from "../lib/i18n";
 
 export function IdeasSheet({ onClose }: { onClose: () => void }) {
-  return <Sheet title="Ideas con Gemini" onClose={onClose}><Ideas /></Sheet>;
+  return <Sheet title={t("Ideas con Gemini")} onClose={onClose}><Ideas /></Sheet>;
 }
 
 function Ideas() {
@@ -55,7 +56,7 @@ function Ideas() {
       return { ref, search };
     });
     void locate(saved.filter((s) => s.search), trip);
-    toast(`${picked.length === 1 ? "Agregamos 1 idea" : `Agregamos ${picked.length} ideas`}. En el mapa van apareciendo de a poco.`);
+    toast(t("{0}. En el mapa van apareciendo de a poco.", picked.length === 1 ? t("Agregamos 1 idea") : t("Agregamos {0} ideas", picked.length)));
     close();
   }
   const toggle = (i: number) => setChosen((s) => { const next = new Set(s); if (!next.delete(i)) next.add(i); return next; });
@@ -65,7 +66,7 @@ function Ideas() {
     return (
       <>
         <div className="sheet-body" ref={top}>
-          <p className="muted">Sacá lo que no les guste. Gemini puede equivocarse: confirmen lugares y horarios antes de ir.</p>
+          <p className="muted">{t("Sacá lo que no les guste. Gemini puede equivocarse: confirmen lugares y horarios antes de ir.")}</p>
           {dates.map((date) => (
             <fieldset key={date} className="ideas">
               <legend className="day-head">{dayNumber(trip, date) && <span className="day-tag">{dayNumber(trip, date)}</span>}{longDay(date)}</legend>
@@ -87,8 +88,8 @@ function Ideas() {
           ))}
         </div>
         <div className="sheet-foot actions">
-          <button type="button" className="btn" onClick={() => setState("pedir")}>Cambiar pedido</button>
-          <button type="button" className="btn btn-primary" onClick={add} disabled={!chosen.size}>Agregar {chosen.size || ""}</button>
+          <button type="button" className="btn" onClick={() => setState("pedir")}>{t("Cambiar pedido")}</button>
+          <button type="button" className="btn btn-primary" onClick={add} disabled={!chosen.size}>{t("Agregar {0}", chosen.size || "")}</button>
         </div>
       </>
     );
@@ -98,21 +99,21 @@ function Ideas() {
     <form className="sheet-form" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <div className="sheet-body form">
         <Choice
-          label="Para qué días" value={day} onChange={setDay}
+          label={t("Para qué días")} value={day} onChange={setDay}
           options={[
-            ...(days.length > 1 ? [{ value: "todos", label: days[days.length - 1] === trip.endDate ? "Todo el viaje" : `Próximos ${days.length} días` }] : []),
+            ...(days.length > 1 ? [{ value: "todos", label: days[days.length - 1] === trip.endDate ? t("Todo el viaje") : t("Próximos {0} días", days.length) }] : []),
             ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? longDay(d) })),
           ]}
         />
-        <Field label="Qué tienen ganas de hacer (opcional)">
-          <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={3} maxLength={300} placeholder="Playas tranquilas, con chicos, y una excursión en barco" />
+        <Field label={t("Qué tienen ganas de hacer (opcional)")}>
+          <textarea value={wish} onChange={(e) => setWish(e.target.value)} rows={3} maxLength={300} placeholder={t("Playas tranquilas, con chicos, y una excursión en barco")} />
         </Field>
-        <p className="muted ideas-note">Google recibe el destino, las fechas, los horarios ocupados y lo que escribas acá, y puede usarlo para mejorar sus productos. No pongas datos personales.</p>
-        {busy && <p role="status">Puede tardar hasta un minuto. No cierres esta ventana.</p>}
+        <p className="muted ideas-note">{t("Google recibe el destino, las fechas, los horarios ocupados y lo que escribas acá, y puede usarlo para mejorar sus productos. No pongas datos personales.")}</p>
+        {busy && <p role="status">{t("Puede tardar hasta un minuto. No cierres esta ventana.")}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <div className="sheet-foot">
-        <button className="btn btn-primary btn-wide" disabled={busy}><Sparkles size={20} aria-hidden /> {busy ? "Pensando ideas…" : "Pedir ideas"}</button>
+        <button className="btn btn-primary btn-wide" disabled={busy}><Sparkles size={20} aria-hidden /> {busy ? t("Pensando ideas…") : t("Pedir ideas")}</button>
       </div>
     </form>
   );

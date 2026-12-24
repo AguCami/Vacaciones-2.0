@@ -1,11 +1,12 @@
 import { toast } from "./toast";
+import { t } from "./i18n";
 
 export async function copy(text: string, done: string) {
   try {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast("No se pudo copiar. Mantené apretado el texto para copiarlo a mano.");
+    toast(t("No se pudo copiar. Mantené apretado el texto para copiarlo a mano."));
   }
 }
 
@@ -18,5 +19,5 @@ export async function share(title: string, text: string, url: string) {
       if ((e as Error).name === "AbortError") return;
     }
   }
-  await copy(url, "Link copiado. Pegalo donde quieras.");
+  await copy(url, t("Link copiado. Pegalo donde quieras."));
 }

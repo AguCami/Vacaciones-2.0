@@ -5,13 +5,14 @@ import { BRANDS, mergeStops, moreSpots, roadLength, servicesAlong, swapService, 
 import { save } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { Choice, Sheet, useCloseSheet } from "./ui";
+import { locale, t } from "../lib/i18n";
 
 const key = (s: Spot) => `${s.place.lat},${s.place.lon}`;
-const km = (n: number) => `${Math.round(n).toLocaleString("es-AR")} km`;
+const km = (n: number) => t("{0} km", Math.round(n).toLocaleString(locale));
 
 /** Sugiere estaciones de servicio o lugares para comer sobre el camino. */
 export function ServicesSheet({ road, onClose }: { road: Road; onClose: () => void }) {
-  return <Sheet title="Paradas sobre la ruta" onClose={onClose} tall><Services road={road} /></Sheet>;
+  return <Sheet title={t("Paradas sobre la ruta")} onClose={onClose} tall><Services road={road} /></Sheet>;
 }
 
 function Services({ road }: { road: Road }) {
@@ -88,19 +89,19 @@ function Services({ road }: { road: Road }) {
   return (
     <>
       <div className="sheet-body form">
-        <Choice label="Qué buscan" value={need} onChange={(n) => change(() => setNeed(n))} options={[
-          { value: "fuel", label: "Nafta", icon: <Fuel size={18} aria-hidden /> },
-          { value: "restaurant", label: "Comer", icon: <UtensilsCrossed size={18} aria-hidden /> },
+        <Choice label={t("Qué buscan")} value={need} onChange={(n) => change(() => setNeed(n))} options={[
+          { value: "fuel", label: t("Nafta"), icon: <Fuel size={18} aria-hidden /> },
+          { value: "restaurant", label: t("Comer"), icon: <UtensilsCrossed size={18} aria-hidden /> },
         ]} />
         <div className="field">
-          <span className="field-label" aria-hidden>{fuel ? "Cargar cada" : "Parar cada"}</span>
-          <Choice label={fuel ? "Cargar cada" : "Parar cada"} value={every} onChange={(e) => change(() => setEvery(e))} options={["200", "250", "300", "350", "400"].map((n) => ({ value: n, label: `${n} km` }))} />
+          <span className="field-label" aria-hidden>{fuel ? t("Cargar cada") : t("Parar cada")}</span>
+          <Choice label={fuel ? t("Cargar cada") : t("Parar cada")} value={every} onChange={(e) => change(() => setEvery(e))} options={["200", "250", "300", "350", "400"].map((n) => ({ value: n, label: t("{0} km", n) }))} />
         </div>
         {fuel && (
           <div className="field">
-            <span className="field-label" aria-hidden>Marcas preferidas</span>
+            <span className="field-label" aria-hidden>{t("Marcas preferidas")}</span>
             <fieldset className="chips">
-              <legend className="sr-only">Marcas preferidas</legend>
+              <legend className="sr-only">{t("Marcas preferidas")}</legend>
               {BRANDS.map((b) => (
                 <label key={b} className="chip">
                   <input type="checkbox" checked={brands.includes(b)} onChange={() => change(() => setBrands(brands.includes(b) ? brands.filter((x) => x !== b) : [...brands, b]))} />
@@ -108,13 +109,13 @@ function Services({ road }: { road: Road }) {
                 </label>
               ))}
             </fieldset>
-            {!found && <span className="field-hint">Podés marcar varias. Si no marcás ninguna, buscamos cualquiera conocida.</span>}
+            {!found && <span className="field-hint">{t("Podés marcar varias. Si no marcás ninguna, buscamos cualquiera conocida.")}</span>}
           </div>
         )}
-        {!found && <p className="muted">{fuel ? "Es la distancia máxima entre cargas. Elegí menos de lo que rinde el tanque, para no llegar justo." : "Es la distancia máxima entre una parada y la otra."}</p>}
-        {busy && !found && <p role="status">Buscando sobre la ruta… {Math.round(progress! * 100)}%</p>}
-        {error && <p className="error" role="alert">El buscador no respondió. Probá de nuevo en un rato.</p>}
-        {found?.length === 0 && <p role="status">No encontramos {fuel ? "estaciones" : "lugares"} cargados en el mapa sobre esta ruta.</p>}
+        {!found && <p className="muted">{fuel ? t("Es la distancia máxima entre cargas. Elegí menos de lo que rinde el tanque, para no llegar justo.") : t("Es la distancia máxima entre una parada y la otra.")}</p>}
+        {busy && !found && <p role="status">{t("Buscando sobre la ruta… {0}%", Math.round(progress! * 100))}</p>}
+        {error && <p className="error" role="alert">{t("El buscador no respondió. Probá de nuevo en un rato.")}</p>}
+        {found?.length === 0 && <p role="status">{fuel ? t("No encontramos estaciones cargadas en el mapa sobre esta ruta.") : t("No encontramos lugares cargados en el mapa sobre esta ruta.")}</p>}
         {!!found?.length && (
           <>
             <div>
@@ -127,42 +128,42 @@ function Services({ road }: { road: Road }) {
                         <input type="checkbox" checked={on} disabled={!on && (chosen.length >= room || !isNew(s))} onChange={() => toggle(s)} />
                         <span className="stop-text">
                           <strong>{s.place.name}</strong>
-                          <small>Km {Math.round(s.km).toLocaleString("es-AR")} · tramo de {km(s.gap)}</small>
-                          {!isNew(s) && <small className="notes">Ya está en la ruta.</small>}
-                          {fuel && !s.brand && <small className="notes">Sin marca conocida: confirmen que venda nafta.</small>}
-                          {fuel && s.brand && brands.length > 0 && !s.options.some((o) => brands.includes(o.brand)) && <small className="notes">No apareció {brands.join(" ni ")} en este tramo.</small>}
-                          {s.gap > Number(every) + 1 && <small className="notes">Tramo largo: no encontramos otra antes.</small>}
+                          <small>{t("Km {0} · tramo de {1}", Math.round(s.km).toLocaleString(locale), km(s.gap))}</small>
+                          {!isNew(s) && <small className="notes">{t("Ya está en la ruta.")}</small>}
+                          {fuel && !s.brand && <small className="notes">{t("Sin marca conocida: confirmen que venda nafta.")}</small>}
+                          {fuel && s.brand && brands.length > 0 && !s.options.some((o) => brands.includes(o.brand)) && <small className="notes">{t("No apareció {0} en este tramo.", brands.join(t(" ni ")))}</small>}
+                          {s.gap > Number(every) + 1 && <small className="notes">{t("Tramo largo: no encontramos otra antes.")}</small>}
                         </span>
                       </label>
-                      {isNew(s) && <button type="button" className="mini" aria-expanded={open === i} aria-label={`${open === i ? "Cerrar" : "Cambiar"} ${s.place.name}`} disabled={busy} onClick={() => setOpen(open === i ? null : i)}>{open === i ? "Cerrar" : "Cambiar"}</button>}
+                      {isNew(s) && <button type="button" className="mini" aria-expanded={open === i} aria-label={`${open === i ? t("Cerrar") : t("Cambiar")} ${s.place.name}`} disabled={busy} onClick={() => setOpen(open === i ? null : i)}>{open === i ? t("Cerrar") : t("Cambiar")}</button>}
                     </div>
                     {open === i && (
                       <div className="service-options">
                         {s.options.filter((o) => key(o) !== key(s)).map((o) => (
                           <button key={key(o)} type="button" disabled={busy} onClick={() => swap(i, o)}>
                             <strong>{o.place.name}</strong>
-                            <small>Km {Math.round(o.km).toLocaleString("es-AR")}{fuel && !o.brand ? " · sin marca conocida" : ""}</small>
+                            <small>{t("Km {0}", Math.round(o.km).toLocaleString(locale))}{fuel && !o.brand && t(" · sin marca conocida")}</small>
                           </button>
                         ))}
-                        {s.options.length < 2 && <p className="muted">No hay otra cerca.</p>}
+                        {s.options.length < 2 && <p className="muted">{t("No hay otra cerca.")}</p>}
                         {s.from > (found[i - 1]?.km ?? 0) + 1
-                          ? <button type="button" className="service-more" disabled={busy} onClick={() => more(i)}>{busy ? "Buscando…" : "Buscar más atrás en la ruta"}</button>
-                          : <p className="muted">Son todas las que hay hasta la anterior.</p>}
+                          ? <button type="button" className="service-more" disabled={busy} onClick={() => more(i)}>{busy ? t("Buscando…") : t("Buscar más atrás en la ruta")}</button>
+                          : <p className="muted">{t("Son todas las que hay hasta la anterior.")}</p>}
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
-            <p className="muted">De la última hasta la llegada quedan {km(tail)}. Los datos son de OpenStreetMap: confirmen que esté abierta{fuel ? " y si tiene baño" : ""}.</p>
-            {room < found.length && <p className="muted">Entran hasta {MAX_VIA} paradas en total.</p>}
+            <p className="muted">{t("De la última hasta la llegada quedan {0}. Los datos son de OpenStreetMap: confirmen que esté abierta{1}.", km(tail), fuel ? t(" y si tiene baño") : "")}</p>
+            {room < found.length && <p className="muted">{t("Entran hasta {0} paradas en total.", MAX_VIA)}</p>}
           </>
         )}
       </div>
       <div className="sheet-foot">
         {found?.length
-          ? <button type="button" className="btn btn-primary btn-wide" onClick={add} disabled={!chosen.length || busy}>{busy ? "Buscando…" : `Agregar ${chosen.length === 1 ? "1 parada" : `${chosen.length} paradas`}`}</button>
-          : <button type="button" className="btn btn-primary btn-wide" onClick={find} disabled={busy}>{busy ? "Buscando…" : fuel ? "Buscar estaciones" : "Buscar lugares"}</button>}
+          ? <button type="button" className="btn btn-primary btn-wide" onClick={add} disabled={!chosen.length || busy}>{busy ? t("Buscando…") : t("Agregar {0}", chosen.length === 1 ? t("1 parada") : t("{0} paradas", chosen.length))}</button>
+          : <button type="button" className="btn btn-primary btn-wide" onClick={find} disabled={busy}>{busy ? t("Buscando…") : fuel ? t("Buscar estaciones") : t("Buscar lugares")}</button>}
       </div>
     </>
   );

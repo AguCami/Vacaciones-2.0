@@ -3,6 +3,7 @@ import { connectAuthEmulator, getAuth } from "firebase/auth";
 import {
   connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
 } from "firebase/firestore";
+import { lang } from "./lib/i18n";
 
 const env = import.meta.env;
 const emulators = env.VITE_USE_EMULATORS === "true";
@@ -22,7 +23,7 @@ export const configured = Object.values(config).every(Boolean);
 export const app = initializeApp(configured ? config : { apiKey: "sin-configurar", projectId: "sin-configurar" });
 
 export const auth = getAuth(app);
-auth.languageCode = "es";
+auth.languageCode = lang;
 
 // La copia local permite ver y cargar cosas sin señal; se sincroniza al volver.
 export const db = initializeFirestore(app, {

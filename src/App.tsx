@@ -12,6 +12,7 @@ import Packing from "./pages/Packing";
 import Plan from "./pages/Plan";
 import TripLayout from "./pages/TripLayout";
 import Trips from "./pages/Trips";
+import { t } from "./lib/i18n";
 
 // El mapa pesa bastante: se descarga recién al abrirlo.
 const MapPage = lazy(() => import("./pages/MapPage"));
@@ -21,12 +22,12 @@ export default function App() {
   if (!configured) {
     return (
       <main className="page page-center">
-        <h1>Falta conectar Firebase</h1>
-        <p>Completá <code>.env.production</code> con los datos de tu proyecto y volvé a publicar. Los pasos están en el README.</p>
+        <h1>{t("Falta conectar Firebase")}</h1>
+        <p>{t("Completá ")}<code>.env.production</code>{t(" con los datos de tu proyecto y volvé a publicar. Los pasos están en el README.")}</p>
       </main>
     );
   }
-  if (loading) return <div className="splash"><img src="/logo-claro.webp" alt="Cargando Rumbo" width={128} height={128} /></div>;
+  if (loading) return <div className="splash"><img src="/logo-claro.webp" alt={t("Cargando Rumbo")} width={128} height={128} /></div>;
   return (
     <>
       <OfflineBar />

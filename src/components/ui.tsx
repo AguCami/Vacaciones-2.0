@@ -1,6 +1,8 @@
 import { createContext, use, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { WifiOff, X } from "lucide-react";
 import { onToast } from "../lib/toast";
+import { t } from "../lib/i18n";
+import { usePhoto } from "../lib/photos";
 
 /* Panel que sube desde abajo (ventana centrada en pantallas grandes) */
 
@@ -44,7 +46,7 @@ export function Sheet({ title, onClose, children, tall }: { title: string; onClo
       <div className="sheet-box">
         <header className="sheet-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar"><X size={22} /></button>
+          <button type="button" className="icon-btn" onClick={close} aria-label={t("Cerrar")}><X size={22} /></button>
         </header>
         <SheetClose value={close}>{children}</SheetClose>
       </div>
@@ -68,7 +70,7 @@ function ConfirmBody({ text, action, onConfirm }: { text: string; action: string
     <div className="sheet-body">
       <p>{text}</p>
       <div className="actions">
-        <button type="button" className="btn" onClick={close} autoFocus>Cancelar</button>
+        <button type="button" className="btn" onClick={close} autoFocus>{t("Cancelar")}</button>
         <button
           type="button" className="btn btn-danger" disabled={busy}
           onClick={async () => { setBusy(true); await onConfirm(); setBusy(false); }}
@@ -90,7 +92,7 @@ export function DeleteButton({ children, onDelete }: { children: ReactNode; onDe
   }, [armed]);
   return (
     <button type="button" className="btn btn-quiet-danger" onClick={() => (armed ? onDelete() : setArmed(true))} aria-live="polite">
-      {armed ? "Tocá de nuevo para borrar" : children}
+      {armed ? t("Tocá de nuevo para borrar") : children}
     </button>
   );
 }
@@ -127,10 +129,13 @@ export function Choice<T extends string>({ label, value, options, onChange }: {
 /* Personas */
 
 const hues = ["#2459c9", "#0b7a5c", "#a83263", "#8a4b08", "#6a3fb5", "#0f6f8a", "#b0362b", "#4d6410"];
-export function Avatar({ uid, name, small }: { uid: string; name: string; small?: boolean }) {
+export function Avatar({ uid, name, small, size = small ? "s" : undefined }: { uid: string; name: string; small?: boolean; size?: "s" | "l" }) {
+  const photo = usePhoto(uid);
+  const look = `avatar${size ? ` avatar-${size}` : ""}`;
+  if (photo) return <img className={look} src={photo} alt="" />;
   const hash = [...uid].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase();
-  return <span className={`avatar${small ? " avatar-s" : ""}`} style={{ background: hues[hash % hues.length] }} aria-hidden>{initials}</span>;
+  return <span className={look} style={{ background: hues[hash % hues.length] }} aria-hidden>{initials}</span>;
 }
 export function People({ ids, names, max = 4 }: { ids: string[]; names: Record<string, { name: string }>; max?: number }) {
   const shown = ids.length > max ? ids.slice(0, max - 1) : ids;
@@ -158,7 +163,7 @@ export function Empty({ icon, title, text, children, page }: { icon: ReactNode; 
 }
 export function Loading({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="skeletons" role="status" aria-label="Cargando">
+    <div className="skeletons" role="status" aria-label={t("Cargando")}>
       {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" />)}
     </div>
   );
@@ -173,7 +178,7 @@ export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.o
 
 export function OfflineBar() {
   return useOnline() ? null : (
-    <p className="offline" role="status"><WifiOff size={16} aria-hidden /> Sin conexión. Lo que cargues se envía cuando vuelva.</p>
+    <p className="offline" role="status"><WifiOff size={16} aria-hidden />{t(" Sin conexión. Lo que cargues se envía cuando vuelva.")}</p>
   );
 }
 

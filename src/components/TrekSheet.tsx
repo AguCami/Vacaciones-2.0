@@ -5,12 +5,13 @@ import { save } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { PlaceField } from "./PlaceField";
 import { Sheet, useCloseSheet } from "./ui";
+import { t } from "../lib/i18n";
 
 const clean = (p: Place): Place => ({ name: p.name.trim(), lat: p.lat, lon: p.lon });
 
 /** Cómo llegar: lo define quien creó el viaje y lo ve todo el grupo. */
 export function TrekSheet({ onClose }: { onClose: () => void }) {
-  return <Sheet title="Cómo llegar" onClose={onClose}><TrekForm /></Sheet>;
+  return <Sheet title={t("Cómo llegar")} onClose={onClose}><TrekForm /></Sheet>;
 }
 
 function TrekForm() {
@@ -52,14 +53,14 @@ function TrekForm() {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
-        <PlaceField label="Salen de" placeholder="Jesús María, Argentina" value={from} onChange={(p) => { setFrom(p); setError(false); }} search={searchCities} live required />
-        <PlaceField label="Llegan a" placeholder="Ciudad o dirección" value={to} onChange={(p) => { setTo(p); setError(false); }} search={searchPlaces} pickFrom={near} required />
-        {trip.route && <button type="button" className="link-btn" onClick={() => { save(setRoute(trip, null)); close(); }}>Quitar la ruta</button>}
-        <p className="muted">La ve todo el grupo. Solo vos, que creaste el viaje, podés cambiarla.</p>
-        {error && <p className="error" role="alert">Falta ubicar un lugar: buscalo y elegilo de la lista.</p>}
+        <PlaceField label={t("Salen de")} placeholder={t("Jesús María, Argentina")} value={from} onChange={(p) => { setFrom(p); setError(false); }} search={searchCities} live required />
+        <PlaceField label={t("Llegan a")} placeholder={t("Ciudad o dirección")} value={to} onChange={(p) => { setTo(p); setError(false); }} search={searchPlaces} pickFrom={near} required />
+        {trip.route && <button type="button" className="link-btn" onClick={() => { save(setRoute(trip, null)); close(); }}>{t("Quitar la ruta")}</button>}
+        <p className="muted">{t("La ve todo el grupo. Solo vos, que creaste el viaje, podés cambiarla.")}</p>
+        {error && <p className="error" role="alert">{t("Falta ubicar un lugar: buscalo y elegilo de la lista.")}</p>}
       </div>
       <div className="sheet-foot">
-        <button className="btn btn-primary btn-wide" disabled={busy}>{busy ? "Buscando…" : "Guardar ruta"}</button>
+        <button className="btn btn-primary btn-wide" disabled={busy}>{busy ? t("Buscando…") : t("Guardar ruta")}</button>
       </div>
     </form>
   );
@@ -67,7 +68,7 @@ function TrekForm() {
 
 /** Una parada del camino. Sin `index`, agrega una nueva. */
 export function ViaSheet({ index, onClose }: { index?: number; onClose: () => void }) {
-  return <Sheet title={index == null ? "Parada en el camino" : "Editar parada"} onClose={onClose}><ViaForm index={index} /></Sheet>;
+  return <Sheet title={index == null ? t("Parada en el camino") : t("Editar parada")} onClose={onClose}><ViaForm index={index} /></Sheet>;
 }
 
 function ViaForm({ index }: { index?: number }) {
@@ -96,19 +97,19 @@ function ViaForm({ index }: { index?: number }) {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
-        <PlaceField label="Dónde paran" placeholder="Uruguaiana, Brasil" value={stop} onChange={(p) => { setStop(p); setError(false); }} search={searchPlaces} pickFrom={middle} required />
+        <PlaceField label={t("Dónde paran")} placeholder={t("Uruguaiana, Brasil")} value={stop} onChange={(p) => { setStop(p); setError(false); }} search={searchPlaces} pickFrom={middle} required />
         {index == null
-          ? <p className="muted">La ubicamos en el orden que menos desvía, y después podés moverla. Hasta {MAX_VIA} paradas.</p>
+          ? <p className="muted">{t("La ubicamos en el orden que menos desvía, y después podés moverla. Hasta {0} paradas.", MAX_VIA)}</p>
           : (
             <div className="via-actions">
-              {index > 0 && <button type="button" className="btn" onClick={() => move(index - 1)}>Pasar antes</button>}
-              {index < via.length - 1 && <button type="button" className="btn" onClick={() => move(index + 1)}>Pasar después</button>}
-              <button type="button" className="btn" onClick={() => store(via.toSpliced(index, 1))}>Quitar parada</button>
+              {index > 0 && <button type="button" className="btn" onClick={() => move(index - 1)}>{t("Pasar antes")}</button>}
+              {index < via.length - 1 && <button type="button" className="btn" onClick={() => move(index + 1)}>{t("Pasar después")}</button>}
+              <button type="button" className="btn" onClick={() => store(via.toSpliced(index, 1))}>{t("Quitar parada")}</button>
             </div>
           )}
-        {error && <p className="error" role="alert">Falta ubicarla: tocá Buscar y elegila de la lista, o marcala en el mapa.</p>}
+        {error && <p className="error" role="alert">{t("Falta ubicarla: tocá Buscar y elegila de la lista, o marcala en el mapa.")}</p>}
       </div>
-      <div className="sheet-foot"><button className="btn btn-primary btn-wide">{index == null ? "Agregar parada" : "Guardar"}</button></div>
+      <div className="sheet-foot"><button className="btn btn-primary btn-wide">{index == null ? t("Agregar parada") : t("Guardar")}</button></div>
     </form>
   );
 }

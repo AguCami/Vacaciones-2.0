@@ -3,9 +3,10 @@ import { useLocation } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { authMessage, resetPassword, signIn, signInGoogle, signUp, useAuth } from "../lib/auth";
 import { Field } from "../components/ui";
+import { t } from "../lib/i18n";
 
 type View = "entrar" | "crear" | "recuperar";
-const titles: Record<View, string> = { entrar: "Iniciar sesión", crear: "Crear cuenta", recuperar: "Recuperar contraseña" };
+const titles: Record<View, string> = { entrar: t("Iniciar sesión"), crear: t("Crear cuenta"), recuperar: t("Recuperar contraseña") };
 
 export default function Login() {
   const { refresh } = useAuth();
@@ -55,65 +56,65 @@ export default function Login() {
     <main className="login">
       <header className="login-brand">
         <img src="/logo.webp" alt="" width={112} height={112} />
-        <h1>Rumbo</h1>
-        <p>Gestión de vacaciones</p>
+        <h1>{t("Rumbo")}</h1>
+        <p>{t("Gestión de vacaciones")}</p>
       </header>
 
       <section className="login-card">
         <h2>{titles[view]}</h2>
-        {invited && view !== "recuperar" && <p className="login-invite">Te invitaron a un viaje. Entrá o creá tu cuenta para sumarte.</p>}
+        {invited && view !== "recuperar" && <p className="login-invite">{t("Te invitaron a un viaje. Entrá o creá tu cuenta para sumarte.")}</p>}
         {sent ? (
-          <p role="status">Si hay una cuenta con ese email, en unos minutos te llega un link para elegir otra contraseña. Mirá también en correo no deseado.</p>
+          <p role="status">{t("Si hay una cuenta con ese email, en unos minutos te llega un link para elegir otra contraseña. Mirá también en correo no deseado.")}</p>
         ) : (
           <form onSubmit={submit} className="form">
             {view === "crear" && (
-              <Field label="Tu nombre" hint="Así te va a ver el grupo.">
+              <Field label={t("Tu nombre")} hint={t("Así te va a ver el grupo.")}>
                 <input name="name" required maxLength={60} autoComplete="name" pattern=".*\S.*" />
               </Field>
             )}
-            <Field label="Email">
+            <Field label={t("Email")}>
               <input name="email" type="email" required autoComplete="email" autoCapitalize="none" autoCorrect="off" />
             </Field>
             {view !== "recuperar" && (
               <div className="field">
-                <label className="field-label" htmlFor="password">Contraseña</label>
+                <label className="field-label" htmlFor="password">{t("Contraseña")}</label>
                 <span className="password">
                   <input
                     id="password" name="password" type={visible ? "text" : "password"} required minLength={view === "crear" ? 8 : undefined}
                     autoComplete={view === "crear" ? "new-password" : "current-password"} autoCapitalize="none" autoCorrect="off"
                     aria-describedby={view === "crear" ? "password-hint" : undefined}
                   />
-                  <button type="button" className="icon-btn" onClick={() => setVisible(!visible)} aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}>
+                  <button type="button" className="icon-btn" onClick={() => setVisible(!visible)} aria-label={visible ? t("Ocultar contraseña") : t("Mostrar contraseña")}>
                     {visible ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </span>
-                {view === "crear" && <span id="password-hint" className="field-hint">Al menos 8 caracteres.</span>}
+                {view === "crear" && <span id="password-hint" className="field-hint">{t("Al menos 8 caracteres.")}</span>}
               </div>
             )}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="btn btn-primary btn-wide" disabled={busy}>
-              {busy ? "Un momento…" : view === "entrar" ? "Entrar" : view === "crear" ? "Crear cuenta" : "Enviar link"}
+              {busy ? t("Un momento…") : view === "entrar" ? t("Entrar") : view === "crear" ? t("Crear cuenta") : t("Enviar link")}
             </button>
           </form>
         )}
 
         {view !== "recuperar" && (
           <>
-            <p className="or"><span>o entrá con</span></p>
+            <p className="or"><span>{t("o entrá con")}</span></p>
             <button type="button" className="btn btn-wide btn-google" disabled={busy} onClick={() => attempt(signInGoogle)}>
-              <GoogleLogo /> Google
+              <GoogleLogo />{t(" Google")}
             </button>
           </>
         )}
 
         <nav className="login-links">
-          {view === "entrar" && <button type="button" className="link-btn" onClick={() => go("recuperar")}>Olvidé mi contraseña</button>}
+          {view === "entrar" && <button type="button" className="link-btn" onClick={() => go("recuperar")}>{t("Olvidé mi contraseña")}</button>}
           {view === "entrar"
-            ? <button type="button" className="link-btn" onClick={() => go("crear")}>Crear cuenta</button>
-            : <button type="button" className="link-btn" onClick={() => go("entrar")}>Ya tengo cuenta</button>}
+            ? <button type="button" className="link-btn" onClick={() => go("crear")}>{t("Crear cuenta")}</button>
+            : <button type="button" className="link-btn" onClick={() => go("entrar")}>{t("Ya tengo cuenta")}</button>}
         </nav>
       </section>
-      <p className="version"><span>Versión {__VERSION__}</span></p>
+      <p className="version"><span>{t("Versión {0}", __VERSION__)}</span></p>
     </main>
   );
 }

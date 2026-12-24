@@ -7,6 +7,7 @@ import { balances, byCurrency, formatMoney } from "../lib/money";
 import { kinds, nextItem, relativeDay } from "../lib/plan";
 import { share } from "../lib/share";
 import { useTripData } from "./TripLayout";
+import { t } from "../lib/i18n";
 
 export default function Overview() {
   const { trip, me, plan, expenses, packing, personal } = useTripData();
@@ -38,17 +39,17 @@ export default function Overview() {
         {trip.memberIds.length === 1 && (
           <section className="card card-invite">
             <div>
-              <h2 className="card-title">Invitá al grupo</h2>
-              <p>Con el link, cada uno entra desde su teléfono.</p>
+              <h2 className="card-title">{t("Invitá al grupo")}</h2>
+              <p>{t("Con el link, cada uno entra desde su teléfono.")}</p>
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => share(trip.name, `Sumate a ${trip.name}`, inviteLink(trip))}>
-              <Share2 size={18} aria-hidden /> Compartir
+            <button type="button" className="btn btn-primary" onClick={() => share(trip.name, t("Sumate a {0}", trip.name), inviteLink(trip))}>
+              <Share2 size={18} aria-hidden />{t(" Compartir")}
             </button>
           </section>
         )}
 
         <Link to={`${base}/plan`} className="card card-link">
-          <span className="card-title">Lo que sigue</span>
+          <span className="card-title">{t("Lo que sigue")}</span>
           {next && NextIcon ? (
             <span className="next">
               <span className="kind"><NextIcon size={22} aria-hidden /></span>
@@ -58,7 +59,7 @@ export default function Overview() {
               </span>
             </span>
           ) : (
-            <span className="muted">{plan.length ? "No queda nada pendiente en el plan." : "El plan está vacío. Empezá por el vuelo o el alojamiento."}</span>
+            <span className="muted">{plan.length ? t("No queda nada pendiente en el plan.") : t("El plan está vacío. Empezá por el vuelo o el alojamiento.")}</span>
           )}
           <ChevronRight className="card-arrow" size={20} aria-hidden />
         </Link>
@@ -67,19 +68,19 @@ export default function Overview() {
 
         <div className="row-2">
           <Link to={`${base}/gastos`} className="card card-link">
-            <span className="card-title">Tus cuentas</span>
+            <span className="card-title">{t("Tus cuentas")}</span>
             {mine.map(({ currency, cents }) => (
               <span key={currency} className="figure-line">
                 <strong className={`figure ${cents > 0 ? "plus" : "minus"}`}>{formatMoney(Math.abs(cents), currency)}</strong>
-                <span className="muted">{cents > 0 ? "te deben" : "debés"}</span>
+                <span className="muted">{cents > 0 ? t("te deben") : t("debés")}</span>
               </span>
             ))}
-            {mine.length === 0 && <><strong className="figure">Al día</strong><span className="muted">sin deudas</span></>}
+            {mine.length === 0 && <><strong className="figure">{t("Al día")}</strong><span className="muted">{t("sin deudas")}</span></>}
           </Link>
           <Link to={`${base}/equipaje`} className="card card-link">
-            <span className="card-title">Equipaje</span>
-            <strong className="figure">{bags.length ? `${packed} de ${bags.length}` : "Sin lista"}</strong>
-            <span className="muted">{bags.length ? "cosas listas" : "armala ahora"}</span>
+            <span className="card-title">{t("Equipaje")}</span>
+            <strong className="figure">{bags.length ? t("{0} de {1}", packed, bags.length) : t("Sin lista")}</strong>
+            <span className="muted">{bags.length ? t("cosas listas") : t("armala ahora")}</span>
           </Link>
         </div>
       </div>

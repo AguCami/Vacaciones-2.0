@@ -10,6 +10,7 @@ import { dayNumber, isBooking, kinds } from "../lib/plan";
 import { openDays } from "../lib/ideas";
 import { copy } from "../lib/share";
 import { useTripData } from "./TripLayout";
+import { t } from "../lib/i18n";
 
 export default function Plan() {
   const { trip, plan } = useTripData();
@@ -17,7 +18,7 @@ export default function Plan() {
   const [editing, setEditing] = useState<PlanItem | "nuevo" | null>(null);
   const [ideas, setIdeas] = useState(false);
   const askIdeas = openDays(trip).length > 0 && (
-    <button type="button" className="btn" onClick={() => setIdeas(true)}><Sparkles size={20} aria-hidden /> Pedir ideas a Gemini</button>
+    <button type="button" className="btn" onClick={() => setIdeas(true)}><Sparkles size={20} aria-hidden />{t(" Pedir ideas a Gemini")}</button>
   );
   const shown = view === "todo" ? plan : plan.filter(isBooking);
   const days = groupByDate(shown);
@@ -25,12 +26,12 @@ export default function Plan() {
   return (
     <main className="page page-fab">
       {plan.length > 0 && (
-        <Choice label="Qué mostrar" value={view} onChange={setView} options={[{ value: "todo", label: "Todo" }, { value: "reservas", label: "Reservas" }]} />
+        <Choice label={t("Qué mostrar")} value={view} onChange={setView} options={[{ value: "todo", label: t("Todo") }, { value: "reservas", label: t("Reservas") }]} />
       )}
       {plan.length === 0 && (
-        <Empty icon={<CalendarDays size={32} />} title="Armen el plan" text="Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa.">{askIdeas}</Empty>
+        <Empty icon={<CalendarDays size={32} />} title={t("Armen el plan")} text={t("Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa.")}>{askIdeas}</Empty>
       )}
-      {plan.length > 0 && shown.length === 0 && <p className="muted">Todavía no hay reservas cargadas.</p>}
+      {plan.length > 0 && shown.length === 0 && <p className="muted">{t("Todavía no hay reservas cargadas.")}</p>}
 
       {days.map(([date, items]) => (
         <section key={date} className="day">
@@ -43,7 +44,7 @@ export default function Plan() {
 
       {plan.length > 0 && view === "todo" && askIdeas}
 
-      <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden /> Agregar</button>
+      <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden />{t(" Agregar")}</button>
       {editing && <PlanSheet item={editing === "nuevo" ? undefined : editing} onClose={() => setEditing(null)} />}
       {ideas && <IdeasSheet onClose={() => setIdeas(false)} />}
     </main>
@@ -73,12 +74,12 @@ function Row({ item, onEdit }: { item: PlanItem; onEdit: () => void }) {
       {(item.code || item.link || hasPlace(item)) && (
         <div className="stop-actions">
           {item.code && (
-            <button type="button" className="mini" onClick={() => copy(item.code, "Código copiado")} aria-label={`Copiar código ${item.code}`}>
+            <button type="button" className="mini" onClick={() => copy(item.code, t("Código copiado"))} aria-label={t("Copiar código {0}", item.code)}>
               <code>{item.code}</code><Copy size={14} aria-hidden />
             </button>
           )}
-          {item.link && <a className="mini" href={item.link} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Abrir link</a>}
-          {hasPlace(item) && <a className="mini" href={wazeLink(item)} target="_blank" rel="noreferrer"><Navigation size={14} aria-hidden /> Ir con Waze</a>}
+          {item.link && <a className="mini" href={item.link} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden />{t(" Abrir link")}</a>}
+          {hasPlace(item) && <a className="mini" href={wazeLink(item)} target="_blank" rel="noreferrer"><Navigation size={14} aria-hidden />{t(" Ir con Waze")}</a>}
         </div>
       )}
     </li>

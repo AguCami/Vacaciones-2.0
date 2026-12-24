@@ -1,5 +1,6 @@
 import type { Place } from "./data";
 import { distance, getJson, polite, type Point } from "./geo";
+import { lang, t } from "./i18n";
 
 /** Un camino con los kilómetros acumulados en cada punto. */
 export interface Road { line: [number, number][]; km: number[] }
@@ -153,7 +154,7 @@ async function spots(road: Road, need: Need, lo: number, hi: number, signal: Abo
   const lats = [...part.map((p) => p[0]), ...ends.map((p) => p.lat)], lons = [...part.map((p) => p[1]), ...ends.map((p) => p.lon)];
   const edge = 0.005;
   const params = new URLSearchParams({
-    amenity: need, format: "jsonv2", addressdetails: "1", extratags: "1", limit: String(FULL), bounded: "1", "accept-language": "es",
+    amenity: need, format: "jsonv2", addressdetails: "1", extratags: "1", limit: String(FULL), bounded: "1", "accept-language": lang,
     viewbox: [Math.min(...lons) - edge, Math.max(...lats) + edge, Math.max(...lons) + edge, Math.min(...lats) - edge].map((n) => n.toFixed(4)).join(","),
   });
   const url = `https://nominatim.openstreetmap.org/search?${params}`;
@@ -173,7 +174,7 @@ async function spots(road: Road, need: Need, lo: number, hi: number, signal: Abo
       const a = r.address ?? {};
       const town = (a.city ?? a.town ?? a.village ?? a.municipality ?? a.county ?? "").replace(/^Munic[ií]pio de(l)? /i, "");
       const brand = need === "fuel" ? brandOf(r.name, r.extratags?.brand) : "";
-      const own = r.name || (need === "fuel" ? "Estación de servicio" : "Restaurante");
+      const own = r.name || (need === "fuel" ? t("Estación de servicio") : t("Restaurante"));
       const title = brand && !brandOf(r.name) ? (r.name ? `${brand} (${r.name})` : brand) : own;
       const place = { name: [title, town].filter(Boolean).join(", ").slice(0, 120), lat: Number(r.lat), lon: Number(r.lon) };
       return { place, brand, named: !!(r.name || brand), ...along(road, place, lo, hi) };

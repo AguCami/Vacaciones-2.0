@@ -13,6 +13,7 @@ import { dayNumber, kinds } from "../lib/plan";
 import { along, headsWest, measure, pointAt, roadLength, type Road } from "../lib/road";
 import { toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
+import { t } from "../lib/i18n";
 
 const ROUTE_CREDIT = 'Rutas: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM · FOSSGIS</a>';
 
@@ -65,23 +66,23 @@ export default function MapPage() {
   }, [selected]);
 
   function locate() {
-    if (!navigator.geolocation) return toast("Este navegador no permite ver tu ubicación.");
+    if (!navigator.geolocation) return toast(t("Este navegador no permite ver tu ubicación."));
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => setMe({ lat: coords.latitude, lon: coords.longitude }),
       (e) => toast(e.code === e.PERMISSION_DENIED
-        ? "Para ver dónde estás, permití la ubicación en los ajustes del navegador."
-        : "No pudimos encontrar tu ubicación. Probá de nuevo en un lugar abierto."),
+        ? t("Para ver dónde estás, permití la ubicación en los ajustes del navegador.")
+        : t("No pudimos encontrar tu ubicación. Probá de nuevo en un lugar abierto.")),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
     );
   }
 
   return (
     <main className="map-page">
-      <h2 className="sr-only">Mapa del viaje</h2>
+      <h2 className="sr-only">{t("Mapa del viaje")}</h2>
       {(canGo || days.length > 0) && <div className="map-bar">
           <Choice
-            label="Día" value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
-            options={[...(canGo ? [{ value: "ida", label: "Cómo llegar" }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "En destino" }] : [])]}
+            label={t("Día")} value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
+            options={[...(canGo ? [{ value: "ida", label: t("Cómo llegar") }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? t("Todo el viaje") : t("En destino") }] : [])]}
           />
       </div>}
 
@@ -94,26 +95,26 @@ export default function MapPage() {
           {road
             ? (
               <>
-                <button type="button" className="map-btn" onClick={drive.follow} aria-label="Seguir mi viaje" aria-pressed={drive.live}><LocateFixed size={22} /></button>
+                <button type="button" className="map-btn" onClick={drive.follow} aria-label={t("Seguir mi viaje")} aria-pressed={drive.live}><LocateFixed size={22} /></button>
               </>
             )
-            : <button type="button" className="map-btn" onClick={locate} aria-label="Ver dónde estoy"><LocateFixed size={22} /></button>}
-          {stops.length > 0 && !going && <button type="button" className="map-btn" onClick={() => setAdding(true)} aria-label="Agregar parada"><Plus size={24} /></button>}
+            : <button type="button" className="map-btn" onClick={locate} aria-label={t("Ver dónde estoy")}><LocateFixed size={22} /></button>}
+          {stops.length > 0 && !going && <button type="button" className="map-btn" onClick={() => setAdding(true)} aria-label={t("Agregar parada")}><Plus size={24} /></button>}
         </div>
       </div>
 
       {going ? (
         way.length > 1 ? (
-          <section className="map-panel trek" aria-label="Cómo llegar">
+          <section className="map-panel trek" aria-label={t("Cómo llegar")}>
             <div className="map-summary">
               <p role="status">
-                {status === "busy" ? "Calculando la ruta…"
-                  : status === "error" ? "No pudimos calcular la ruta. La línea punteada es directa."
-                  : left != null && drive.car ? <>Faltan <strong>{formatLeg({ meters: total.meters * left, seconds: total.seconds * left })}</strong></>
-                  : <><strong>{formatLeg(total)}</strong><span className="in-car"> manejando</span></>}
+                {status === "busy" ? t("Calculando la ruta…")
+                  : status === "error" ? t("No pudimos calcular la ruta. La línea punteada es directa.")
+                  : left != null && drive.car ? <>{t("Faltan ")}<strong>{formatLeg({ meters: total.meters * left, seconds: total.seconds * left })}</strong></>
+                  : <><strong>{formatLeg(total)}</strong><span className="in-car">{t(" manejando")}</span></>}
               </p>
-              {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
-              {owner && <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>Cambiar ruta</button>}
+              {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label={t("Volver a calcular la ruta")}><RefreshCw size={20} /></button>}
+              {owner && <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>{t("Cambiar ruta")}</button>}
             </div>
             <ol className="stops">
               {way.map((p, i) => {
@@ -125,12 +126,12 @@ export default function MapPage() {
                       <span className="stop-n">{p.label}</span>
                       <span className="stop-text">
                         <strong>{p.name}</strong>
-                        <small className="leg">{i === 0 ? "Salida" : leg ? `A ${formatLeg(leg)}` : "\u00a0"}</small>
+                        <small className="leg">{i === 0 ? t("Salida") : leg ? t("A {0}", formatLeg(leg)) : "\u00a0"}</small>
                       </span>
                     </button>
                     <span className="stop-links">
-                      <a className="mini" href={wazeLink(p)} target="_blank" rel="noreferrer" aria-label={`Ir con Waze a ${p.name}`}><Navigation size={14} aria-hidden /> Waze</a>
-                      {owner && via && <button type="button" className="mini" onClick={() => setVia(i - 1)} aria-label={`Editar la parada ${p.name}`}><Pencil size={14} aria-hidden /> Editar</button>}
+                      <a className="mini" href={wazeLink(p)} target="_blank" rel="noreferrer" aria-label={t("Ir con Waze a {0}", p.name)}><Navigation size={14} aria-hidden />{t(" Waze")}</a>
+                      {owner && via && <button type="button" className="mini" onClick={() => setVia(i - 1)} aria-label={t("Editar la parada {0}", p.name)}><Pencil size={14} aria-hidden />{t(" Editar")}</button>}
                     </span>
                   </li>
                 );
@@ -139,41 +140,41 @@ export default function MapPage() {
             <div className="actions">
               {owner && way.length < MAX_VIA + 2 && (
                 <>
-                  <button type="button" className="btn" onClick={() => setServices(road)} disabled={!road}><Fuel size={18} aria-hidden /> Estaciones</button>
-                  <button type="button" className="btn" onClick={() => setVia("nueva")} aria-label="Agregar parada"><MapPinPlus size={18} aria-hidden /> Parada</button>
+                  <button type="button" className="btn" onClick={() => setServices(road)} disabled={!road}><Fuel size={18} aria-hidden />{t(" Estaciones")}</button>
+                  <button type="button" className="btn" onClick={() => setVia("nueva")} aria-label={t("Agregar parada")}><MapPinPlus size={18} aria-hidden />{t(" Parada")}</button>
                 </>
               )}
-              <a className="btn" href={googleLink(way)} target="_blank" rel="noreferrer" aria-label="Abrir en Google Maps"><ExternalLink size={18} aria-hidden /> Maps</a>
+              <a className="btn" href={googleLink(way)} target="_blank" rel="noreferrer" aria-label={t("Abrir en Google Maps")}><ExternalLink size={18} aria-hidden />{t(" Maps")}</a>
             </div>
           </section>
         ) : (
           <div className="map-empty">
-            <p><strong>¿Desde dónde salen?</strong> Marcá la ruta hasta {trip.place.name} y la ve todo el grupo.</p>
-            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden /> Marcar la ruta</button>
+            <p><strong>{t("¿Desde dónde salen?")}</strong>{t(" Marcá la ruta hasta {0} y la ve todo el grupo.", trip.place.name)}</p>
+            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden />{t(" Marcar la ruta")}</button>
           </div>
         )
       ) : stops.length === 0 ? (
         <div className="map-empty">
-          <p><strong>Todavía no hay paradas en el mapa.</strong> Agregá lugares al plan con su ubicación y acá ves el recorrido de cada día.</p>
-          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><MapPinPlus size={20} aria-hidden /> Agregar parada</button>
+          <p><strong>{t("Todavía no hay paradas en el mapa.")}</strong>{t(" Agregá lugares al plan con su ubicación y acá ves el recorrido de cada día.")}</p>
+          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><MapPinPlus size={20} aria-hidden />{t(" Agregar parada")}</button>
         </div>
       ) : (
-        <section className="map-panel" aria-label="Paradas">
+        <section className="map-panel" aria-label={t("Paradas")}>
           <div className="map-summary">
             <p role="status">
               {shown.length < 2
-                ? "Con otra parada se arma la ruta."
-                : status === "busy" ? "Calculando la ruta…"
-                : status === "error" ? "No pudimos calcular la ruta por calles. La línea punteada es directa."
-                : legs.size === 0 ? `${shown.length} paradas`
-                : <><strong>{formatLeg(total)}</strong> en total</>}
-              {missing > 0 && <> · <Link to={`/viaje/${trip.id}/plan`}>{missing} sin ubicación</Link></>}
+                ? t("Con otra parada se arma la ruta.")
+                : status === "busy" ? t("Calculando la ruta…")
+                : status === "error" ? t("No pudimos calcular la ruta por calles. La línea punteada es directa.")
+                : legs.size === 0 ? t("{0} paradas", shown.length)
+                : <><strong>{formatLeg(total)}</strong>{t(" en total")}</>}
+              {missing > 0 && <> · <Link to={`/viaje/${trip.id}/plan`}>{t("{0} sin ubicación", missing)}</Link></>}
             </p>
-            {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
+            {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label={t("Volver a calcular la ruta")}><RefreshCw size={20} /></button>}
             {shown.length > 1 && (
               <Choice
-                label="Cómo se mueven" value={mode} onChange={setMode}
-                options={[{ value: "auto", label: "Auto", icon: <Car size={16} aria-hidden /> }, { value: "pie", label: "A pie", icon: <Footprints size={16} aria-hidden /> }]}
+                label={t("Cómo se mueven")} value={mode} onChange={setMode}
+                options={[{ value: "auto", label: t("Auto"), icon: <Car size={16} aria-hidden /> }, { value: "pie", label: t("A pie"), icon: <Footprints size={16} aria-hidden /> }]}
               />
             )}
           </div>
@@ -189,16 +190,16 @@ export default function MapPage() {
                     <span className="stop-text">
                       <strong>{s.title}</strong>
                       <small>
-                        <Icon size={14} aria-label={label} /> {day === "todo" ? `${shortDay(s.date)}${s.time && `, ${s.time}`}` : s.time || "Sin hora"}
+                        <Icon size={14} aria-label={label} /> {day === "todo" ? `${shortDay(s.date)}${s.time && `, ${s.time}`}` : s.time || t("Sin hora")}
                       </small>
                       {i > 0 && (
                         <small className="leg">
-                          {flown ? `En avión, ${formatDistance(distance(shown[i - 1], s))}` : leg ? (leg.meters < 20 ? "En el mismo lugar" : `A ${formatLeg(leg)}`) : "\u00a0"}
+                          {flown ? t("En avión, {0}", formatDistance(distance(shown[i - 1], s))) : leg ? (leg.meters < 20 ? t("En el mismo lugar") : t("A {0}", formatLeg(leg))) : "\u00a0"}
                         </small>
                       )}
                     </span>
                   </button>
-                  <a className="mini" href={wazeLink(s)} target="_blank" rel="noreferrer" aria-label={`Ir con Waze a ${s.title}`}><Navigation size={14} aria-hidden /> Ir con Waze</a>
+                  <a className="mini" href={wazeLink(s)} target="_blank" rel="noreferrer" aria-label={t("Ir con Waze a {0}", s.title)}><Navigation size={14} aria-hidden />{t(" Ir con Waze")}</a>
                 </li>
               );
             })}
@@ -242,7 +243,7 @@ function useDrive(road: Road | null) {
       },
       (e) => {
         if (e.code !== e.PERMISSION_DENIED) return;
-        toast("Para seguir el viaje, permití la ubicación en los ajustes del navegador.");
+        toast(t("Para seguir el viaje, permití la ubicación en los ajustes del navegador."));
         setLive(false);
       },
       { enableHighAccuracy: true, maximumAge: 5000 },
@@ -260,8 +261,8 @@ function useDrive(road: Road | null) {
     car, km, live,
     follow: () => {
       if (live) return setLive(false);
-      if (!navigator.geolocation) return toast("Este navegador no permite ver tu ubicación.");
-      toast("El auto sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono.");
+      if (!navigator.geolocation) return toast(t("Este navegador no permite ver tu ubicación."));
+      toast(t("El auto sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono."));
       setLive(true);
     },
   };

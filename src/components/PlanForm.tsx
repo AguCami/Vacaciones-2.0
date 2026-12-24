@@ -8,11 +8,12 @@ import { save } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { PlaceField } from "./PlaceField";
 import { Choice, DeleteButton, Field, Sheet, useCloseSheet } from "./ui";
+import { t } from "../lib/i18n";
 
 /** `item` es la parada a editar; sin ella se agrega una nueva, en `date` si se indica. */
 export function PlanSheet({ item, date, onClose }: { item?: PlanItem; date?: string; onClose: () => void }) {
   return (
-    <Sheet title={item ? "Editar" : "Agregar al plan"} onClose={onClose}>
+    <Sheet title={item ? t("Editar") : t("Agregar al plan")} onClose={onClose}>
       <PlanForm item={item} date={date} />
     </Sheet>
   );
@@ -48,42 +49,42 @@ function PlanForm({ item, date }: { item?: PlanItem; date?: string }) {
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
         <Choice
-          label="Tipo" value={form.kind} onChange={(k) => set({ kind: k })}
+          label={t("Tipo")} value={form.kind} onChange={(k) => set({ kind: k })}
           options={kindOrder.map((k) => { const { label, Icon } = kinds[k]; return { value: k, label, icon: <Icon size={18} aria-hidden /> }; })}
         />
-        <Field label="Qué es">
+        <Field label={t("Qué es")}>
           <input value={form.title} onChange={(e) => set({ title: e.target.value })} required maxLength={100} pattern=".*\S.*" placeholder={kind.example} />
         </Field>
         <div className="row-2">
-          <Field label="Fecha"><input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} required /></Field>
-          <Field label="Hora (opcional)"><input type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} /></Field>
+          <Field label={t("Fecha")}><input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} required /></Field>
+          <Field label={t("Hora (opcional)")}><input type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} /></Field>
         </div>
         <PlaceField
-          label={kind.placeLabel} placeholder="Nombre o dirección" search={searchPlaces}
+          label={kind.placeLabel} placeholder={t("Nombre o dirección")} search={searchPlaces}
           value={{ name: form.place, lat: form.lat, lon: form.lon }}
           onChange={(p) => set({ place: p.name, lat: p.lat, lon: p.lon })}
           pickFrom={trip.place.lat != null && trip.place.lon != null ? { lat: trip.place.lat, lon: trip.place.lon } : null}
         />
-        <Field label="Código de reserva (opcional)">
+        <Field label={t("Código de reserva (opcional)")}>
           <input value={form.code} onChange={(e) => set({ code: e.target.value })} maxLength={60} autoCapitalize="characters" autoCorrect="off" autoComplete="off" />
         </Field>
-        <Field label="Link (opcional)">
+        <Field label={t("Link (opcional)")}>
           <input
             value={form.link} onChange={(e) => { set({ link: e.target.value }); setLinkError(false); }}
             inputMode="url" autoCapitalize="none" autoCorrect="off" autoComplete="off" maxLength={480} aria-invalid={linkError}
           />
         </Field>
-        {linkError && <p className="error" role="alert">Ese link no parece una página web. Copialo completo desde el navegador.</p>}
-        <Field label="Notas (opcional)">
+        {linkError && <p className="error" role="alert">{t("Ese link no parece una página web. Copialo completo desde el navegador.")}</p>}
+        <Field label={t("Notas (opcional)")}>
           <textarea value={form.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} maxLength={1000} />
         </Field>
         {item && (
-          <DeleteButton onDelete={() => { save(deleteDoc(doc(db, path, item.id)), "No se pudo borrar. Probá de nuevo."); close(); }}>
-            Borrar del plan
+          <DeleteButton onDelete={() => { save(deleteDoc(doc(db, path, item.id)), t("No se pudo borrar. Probá de nuevo.")); close(); }}>
+            {t("Borrar del plan")}
           </DeleteButton>
         )}
       </div>
-      <div className="sheet-foot"><button className="btn btn-primary btn-wide">{item ? "Guardar cambios" : "Agregar"}</button></div>
+      <div className="sheet-foot"><button className="btn btn-primary btn-wide">{item ? t("Guardar cambios") : t("Agregar")}</button></div>
     </form>
   );
 }

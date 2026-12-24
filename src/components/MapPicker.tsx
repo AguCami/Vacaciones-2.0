@@ -2,11 +2,12 @@ import { MapPin } from "lucide-react";
 import type { Point } from "../lib/geo";
 import { useLeaflet } from "./LeafletMap";
 import { Sheet, useCloseSheet } from "./ui";
+import { t } from "../lib/i18n";
 
 /** Se mueve el mapa por debajo de un pin fijo: con el dedo es más preciso que arrastrar el pin. */
 export default function MapPicker({ start, onPick, onClose }: { start: Point | null; onPick: (p: Point) => void; onClose: () => void }) {
   return (
-    <Sheet title="Marcar en el mapa" onClose={onClose} tall>
+    <Sheet title={t("Marcar en el mapa")} onClose={onClose} tall>
       <Picker start={start} onPick={onPick} />
     </Sheet>
   );
@@ -22,7 +23,7 @@ function Picker({ start, onPick }: { start: Point | null; onPick: (p: Point) => 
         <MapPin className="picker-pin" size={44} aria-hidden />
       </div>
       <div className="sheet-foot">
-        <p className="field-hint">Mové el mapa hasta que el pin quede sobre el lugar.</p>
+        <p className="field-hint">{t("Mové el mapa hasta que el pin quede sobre el lugar.")}</p>
         <button
           type="button" className="btn btn-primary btn-wide"
           onClick={() => {
@@ -31,7 +32,7 @@ function Picker({ start, onPick }: { start: Point | null; onPick: (p: Point) => 
             close();
           }}
         >
-          Usar este punto
+          {t("Usar este punto")}
         </button>
       </div>
     </>

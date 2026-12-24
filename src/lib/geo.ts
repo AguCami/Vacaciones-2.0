@@ -1,4 +1,5 @@
 import type { PlanItem } from "./data";
+import { lang, locale, t } from "./i18n";
 
 export interface Point { lat: number; lon: number }
 export interface Found extends Point { name: string; detail: string }
@@ -19,7 +20,7 @@ const plain = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCa
 const nearby = new Set(["AR", "BR", "UY", "CL", "PY", "BO"]);
 
 async function cities(q: string, signal: AbortSignal): Promise<City[]> {
-  const params = new URLSearchParams({ name: q, count: "10", language: "es" });
+  const params = new URLSearchParams({ name: q, count: "10", language: lang });
   const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?${params}`, signal);
   return results
     .map((r: Record<string, any>): City => ({
@@ -65,7 +66,7 @@ async function findCities(q: string, signal: AbortSignal): Promise<Found[]> {
     const group = [a, ...rest.map((l) => l.find((b) => distance(a, b) < 150e3))];
     if (group.length < 2 || !group.every((c) => c !== undefined)) continue;
     const names = group.map((c) => c.name);
-    const name = `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+    const name = names.slice(0, -1).join(", ") + t(" y ") + names[names.length - 1];
     return [{ ...toFound(a), name: join(name, a.country) }, ...group.map(toFound)];
   }
   return lists.flatMap((l) => l.slice(0, 3)).slice(0, 6).map(toFound);
@@ -114,7 +115,7 @@ async function photon(q: string, near: Point | null, signal: AbortSignal): Promi
 }
 
 async function nominatim(q: string, near: Point | null, signal: AbortSignal): Promise<Found[]> {
-  const params = new URLSearchParams({ q, format: "jsonv2", addressdetails: "1", limit: "10", "accept-language": "es" });
+  const params = new URLSearchParams({ q, format: "jsonv2", addressdetails: "1", limit: "10", "accept-language": lang });
   if (near) params.set("viewbox", [near.lon - 1, near.lat + 1, near.lon + 1, near.lat - 1].join(","));
   const list: any[] = await getJson(`https://nominatim.openstreetmap.org/search?${params}`, signal);
   const found = list.map((r) => {
@@ -276,7 +277,7 @@ export function formatLeg({ meters, seconds }: Leg): string {
 export function formatDistance(meters: number): string {
   if (meters < 950) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
   const km = meters / 1000;
-  return `${km.toLocaleString("es-AR", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+  return `${km.toLocaleString(locale, { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
 }
 
 /** Abre Waze (o su web) con la navegación lista hacia el punto. */

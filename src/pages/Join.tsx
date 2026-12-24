@@ -5,6 +5,7 @@ import { Empty, Loading } from "../components/ui";
 import { useMe } from "../lib/auth";
 import { cleanCode, findInvite, joinTrip, useTrips } from "../lib/data";
 import { toast } from "../lib/toast";
+import { t } from "../lib/i18n";
 
 type Invite = { tripId: string; tripName: string };
 
@@ -36,7 +37,7 @@ export default function Join() {
       navigate(`/viaje/${found.tripId}`, { replace: true });
     } catch (e) {
       console.error(e);
-      toast("No pudimos sumarte. Pedí un link nuevo o probá de nuevo en un momento.");
+      toast(t("No pudimos sumarte. Pedí un link nuevo o probá de nuevo en un momento."));
       setBusy(false);
     }
   }
@@ -45,19 +46,19 @@ export default function Join() {
     <main className="page page-center">
       {(invite === "loading" || already) && <Loading rows={1} />}
       {found && !already && (
-        <Empty page icon={<Ticket size={32} />} title={found.tripName} text="Te invitaron a este viaje. Vas a poder ver y editar el plan, el mapa y los gastos del grupo.">
-          <button type="button" className="btn btn-primary" onClick={join} disabled={busy}>{busy ? "Sumándote…" : "Sumarme al viaje"}</button>
-          <Link to="/" className="link-btn">Ahora no</Link>
+        <Empty page icon={<Ticket size={32} />} title={found.tripName} text={t("Te invitaron a este viaje. Vas a poder ver y editar el plan, el mapa y los gastos del grupo.")}>
+          <button type="button" className="btn btn-primary" onClick={join} disabled={busy}>{busy ? t("Sumándote…") : t("Sumarme al viaje")}</button>
+          <Link to="/" className="link-btn">{t("Ahora no")}</Link>
         </Empty>
       )}
       {(invite === null || invite === "error") && (
         <Empty
           page
           icon={<TicketX size={32} />}
-          title={invite ? "No pudimos leer la invitación" : "Esta invitación ya no sirve"}
-          text={invite ? "Revisá la conexión y volvé a abrir el link." : "Puede que la hayan renovado. Pedile a alguien del grupo el link actual."}
+          title={invite ? t("No pudimos leer la invitación") : t("Esta invitación ya no sirve")}
+          text={invite ? t("Revisá la conexión y volvé a abrir el link.") : t("Puede que la hayan renovado. Pedile a alguien del grupo el link actual.")}
         >
-          <Link to="/" className="btn">Ir a mis viajes</Link>
+          <Link to="/" className="btn">{t("Ir a mis viajes")}</Link>
         </Empty>
       )}
     </main>

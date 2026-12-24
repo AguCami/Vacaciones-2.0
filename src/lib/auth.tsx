@@ -6,12 +6,13 @@ import {
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from "firebase/firestore";
 import { auth, configured, db } from "../firebase";
 import { clearRoutes } from "./geo";
+import { t } from "./i18n";
 
 export interface Session { uid: string; name: string; email: string }
 
 const toSession = (u: User): Session => ({
   uid: u.uid,
-  name: (u.displayName?.trim() || u.email?.split("@")[0] || "Viajero").slice(0, 60),
+  name: (u.displayName?.trim() || u.email?.split("@")[0] || t("Viajero")).slice(0, 60),
   email: u.email ?? "",
 });
 
@@ -53,6 +54,8 @@ export async function signUp(name: string, email: string, password: string) {
   const { user } = await createUserWithEmailAndPassword(auth, email, password);
   await updateProfile(user, { displayName: name });
 }
+/** Con Google la contraseña se cambia en la cuenta de Google. */
+export const hasPassword = () => auth.currentUser?.providerData.some((p) => p.providerId === "password") ?? false;
 export async function rename(name: string) {
   if (auth.currentUser) await updateProfile(auth.currentUser, { displayName: name });
 }
@@ -74,27 +77,27 @@ export async function closeSession(): Promise<boolean> {
   return true;
 }
 
-const mismatch = "El email o la contraseña no coinciden.";
+const mismatch = t("El email o la contraseña no coinciden.");
 const messages: Record<string, string> = {
   "auth/invalid-credential": mismatch,
   // Proyectos sin protección contra enumeración de emails: mismo texto, para no revelar cuentas.
   "auth/user-not-found": mismatch,
   "auth/wrong-password": mismatch,
-  "auth/email-already-in-use": "Ya hay una cuenta con ese email. Probá entrar, o recuperá la contraseña.",
-  "auth/weak-password": "Esa contraseña es muy fácil de adivinar. Usá al menos 8 caracteres.",
-  "auth/password-does-not-meet-requirements": "Esa contraseña es muy fácil de adivinar. Usá al menos 8 caracteres.",
-  "auth/invalid-email": "Revisá el email: parece incompleto.",
-  "auth/user-disabled": "Esta cuenta está deshabilitada.",
-  "auth/too-many-requests": "Hubo muchos intentos seguidos. Esperá unos minutos y probá de nuevo.",
-  "auth/network-request-failed": "No hay conexión. Revisá internet y probá de nuevo.",
-  "auth/popup-blocked": "El navegador bloqueó la ventana de Google. Permití las ventanas emergentes y probá de nuevo.",
-  "auth/operation-not-allowed": "Esta forma de entrar todavía no está activada en Firebase.",
-  "auth/unauthorized-domain": "Este dominio no está autorizado en Firebase.",
+  "auth/email-already-in-use": t("Ya hay una cuenta con ese email. Probá entrar, o recuperá la contraseña."),
+  "auth/weak-password": t("Esa contraseña es muy fácil de adivinar. Usá al menos 8 caracteres."),
+  "auth/password-does-not-meet-requirements": t("Esa contraseña es muy fácil de adivinar. Usá al menos 8 caracteres."),
+  "auth/invalid-email": t("Revisá el email: parece incompleto."),
+  "auth/user-disabled": t("Esta cuenta está deshabilitada."),
+  "auth/too-many-requests": t("Hubo muchos intentos seguidos. Esperá unos minutos y probá de nuevo."),
+  "auth/network-request-failed": t("No hay conexión. Revisá internet y probá de nuevo."),
+  "auth/popup-blocked": t("El navegador bloqueó la ventana de Google. Permití las ventanas emergentes y probá de nuevo."),
+  "auth/operation-not-allowed": t("Esta forma de entrar todavía no está activada en Firebase."),
+  "auth/unauthorized-domain": t("Este dominio no está autorizado en Firebase."),
 };
 
 /** Texto para mostrar, o null si la persona simplemente cerró la ventana de Google. */
 export function authMessage(error: unknown): string | null {
   const code = (error as { code?: string }).code ?? "";
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") return null;
-  return messages[code] ?? "No pudimos entrar. Probá de nuevo en un momento.";
+  return messages[code] ?? t("No pudimos entrar. Probá de nuevo en un momento.");
 }

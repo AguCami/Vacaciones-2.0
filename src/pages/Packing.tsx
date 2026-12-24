@@ -6,8 +6,9 @@ import { db } from "../firebase";
 import { nameOf, type PackItem } from "../lib/data";
 import { save } from "../lib/toast";
 import { useTripData } from "./TripLayout";
+import { t } from "../lib/i18n";
 
-const basics = ["Documento o pasaporte", "Tarjetas y efectivo", "Cargador del teléfono", "Remedios", "Cepillo de dientes", "Ropa interior", "Abrigo", "Calzado cómodo", "Protector solar"];
+const basics = [t("Documento o pasaporte"), t("Tarjetas y efectivo"), t("Cargador del teléfono"), t("Remedios"), t("Cepillo de dientes"), t("Ropa interior"), t("Abrigo"), t("Calzado cómodo"), t("Protector solar")];
 
 export default function Packing() {
   const { trip, packing, personal, me } = useTripData();
@@ -33,22 +34,22 @@ export default function Packing() {
 
   return (
     <main className="page">
-      <Choice label="Lista" value={list} onChange={setList} options={[{ value: "grupo", label: "Del grupo" }, { value: "mia", label: "Solo mía", icon: <Lock size={14} aria-hidden /> }]} />
-      <p className="muted">{shared ? "Cosas para compartir, así no las llevan dos veces." : "Tu valija. Nadie más ve esta lista."}</p>
+      <Choice label={t("Lista")} value={list} onChange={setList} options={[{ value: "grupo", label: t("Del grupo") }, { value: "mia", label: t("Solo mía"), icon: <Lock size={14} aria-hidden /> }]} />
+      <p className="muted">{shared ? t("Cosas para compartir, así no las llevan dos veces.") : t("Tu valija. Nadie más ve esta lista.")}</p>
 
       <form className="search-row" onSubmit={add}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder={shared ? "Parlante, botiquín, cartas…" : "Traje de baño…"} aria-label="Agregar a la lista" enterKeyHint="done" autoComplete="off" />
-        <button className="btn btn-primary" aria-label="Agregar" disabled={!title.trim()}><Plus size={22} /></button>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder={shared ? t("Parlante, botiquín, cartas…") : t("Traje de baño…")} aria-label={t("Agregar a la lista")} enterKeyHint="done" autoComplete="off" />
+        <button className="btn btn-primary" aria-label={t("Agregar")} disabled={!title.trim()}><Plus size={22} /></button>
       </form>
 
       {items.length > 0 && (
         <div className="progress">
-          <progress value={done} max={items.length} aria-label="Cosas listas" />
-          <span>{done} de {items.length}</span>
+          <progress value={done} max={items.length} aria-label={t("Cosas listas")} />
+          <span>{t("{0} de {1}", done, items.length)}</span>
         </div>
       )}
       {items.length === 0 && !shared && (
-        <button type="button" className="btn" onClick={addBasics}>Empezar con lo básico</button>
+        <button type="button" className="btn" onClick={addBasics}>{t("Empezar con lo básico")}</button>
       )}
 
       <ul className="list">
@@ -77,12 +78,12 @@ function Row({ item, path, shared }: { item: PackItem; path: string; shared: boo
         <span>{title}</span>
       </label>
       {shared && (
-        <select value={who} onChange={(e) => change({ who: e.target.value })} aria-label={`Quién lleva ${title}`}>
-          <option value="">¿Quién?</option>
-          {[...new Set([...trip.memberIds, ...(who ? [who] : [])])].map((p) => <option key={p} value={p}>{p === me.uid ? "Yo" : nameOf(trip, p)}</option>)}
+        <select value={who} onChange={(e) => change({ who: e.target.value })} aria-label={t("Quién lleva {0}", title)}>
+          <option value="">{t("¿Quién?")}</option>
+          {[...new Set([...trip.memberIds, ...(who ? [who] : [])])].map((p) => <option key={p} value={p}>{p === me.uid ? t("Yo") : nameOf(trip, p)}</option>)}
         </select>
       )}
-      <button type="button" className="icon-btn" onClick={() => save(deleteDoc(ref))} aria-label={`Quitar ${title}`}><X size={18} /></button>
+      <button type="button" className="icon-btn" onClick={() => save(deleteDoc(ref))} aria-label={t("Quitar {0}", title)}><X size={18} /></button>
     </li>
   );
 }

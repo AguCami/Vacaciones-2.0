@@ -1,4 +1,5 @@
 import { addDays, today } from "./dates";
+import { t } from "./i18n";
 
 export interface Day { date: string; code: number; max: number; min: number; rain: number | null }
 
@@ -35,12 +36,12 @@ export function forecast(lat: number, lon: number): Promise<Day[]> {
 export type Sky = "sol" | "algo" | "nublado" | "niebla" | "llovizna" | "lluvia" | "nieve" | "tormenta";
 /** Agrupa los códigos WMO en lo que importa para salir. */
 export function sky(code: number): { sky: Sky; label: string } {
-  if (code === 0) return { sky: "sol", label: "Despejado" };
-  if (code <= 2) return { sky: "algo", label: "Algo nublado" };
-  if (code === 3) return { sky: "nublado", label: "Nublado" };
-  if (code <= 48) return { sky: "niebla", label: "Niebla" };
-  if (code <= 57) return { sky: "llovizna", label: "Llovizna" };
-  if (code <= 67 || (code >= 80 && code <= 82)) return { sky: "lluvia", label: "Lluvia" };
-  if (code <= 77 || code === 85 || code === 86) return { sky: "nieve", label: "Nieve" };
-  return { sky: "tormenta", label: "Tormenta" };
+  if (code === 0) return { sky: "sol", label: t("Despejado") };
+  if (code <= 2) return { sky: "algo", label: t("Algo nublado") };
+  if (code === 3) return { sky: "nublado", label: t("Nublado") };
+  if (code <= 48) return { sky: "niebla", label: t("Niebla") };
+  if (code <= 57) return { sky: "llovizna", label: t("Llovizna") };
+  if (code <= 67 || (code >= 80 && code <= 82)) return { sky: "lluvia", label: t("Lluvia") };
+  if (code <= 77 || code === 85 || code === 86) return { sky: "nieve", label: t("Nieve") };
+  return { sky: "tormenta", label: t("Tormenta") };
 }

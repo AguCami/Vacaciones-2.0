@@ -6,6 +6,7 @@ import {
 import { db } from "../firebase";
 import type { Session } from "./auth";
 import type { Expense } from "./money";
+import { t } from "./i18n";
 
 export interface Coords { lat: number | null; lon: number | null }
 export interface Place extends Coords { name: string }
@@ -45,7 +46,7 @@ export interface PlanItem extends Coords {
 }
 export interface PackItem { id: string; title: string; done: boolean; who: string; createdAt: number }
 
-export const nameOf = (trip: Trip, uid: string) => trip.members[uid]?.name ?? "Alguien";
+export const nameOf = (trip: Trip, uid: string) => trip.members[uid]?.name ?? t("Alguien");
 export const byDate = (a: PlanItem, b: PlanItem) =>
   // Sin hora va al final del día.
   a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99") || a.title.localeCompare(b.title);
