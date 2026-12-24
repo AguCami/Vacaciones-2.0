@@ -440,7 +440,7 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .trek > .actions > .btn { flex: 1 1 auto; padding: 0 14px; white-space: nowrap; }
 .trek > .actions { max-width: var(--column); margin: 0 auto; padding: 0 16px; }
 .trek .link-btn { flex: none; white-space: nowrap; }
-@media (max-width: 359px) { .trek > .actions > .btn svg, .trek .in-car { display: none; } }
+@media (max-width: 359px) { .invite .btn svg, .trek > .actions > .btn svg, .trek .in-car { display: none; } }
 @media (max-height: 620px) {
   .map-area:has(+ .trek) { min-height: 120px; }
   .trek { padding-bottom: 10px; }
@@ -557,7 +557,8 @@ progress::-moz-progress-bar { border-radius: 5px; background: var(--accent); }
 .member { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 8px 8px 16px; }
 .member > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .member small { display: block; color: var(--muted); }
-.invite-link { display: block; width: 100%; margin-top: 12px; padding: 12px 18px; border-radius: 24px; background: var(--sunk); font-weight: 600; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.invite .actions { flex-wrap: nowrap; gap: 8px; }
+.invite .btn { flex: 1; padding: 10px 12px; white-space: nowrap; }
 
 @media (hover: hover) and (pointer: fine) {
   /* Con mouse no se puede deslizar: todo tiene que quedar a la vista o con barra. */

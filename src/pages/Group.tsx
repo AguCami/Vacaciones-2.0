@@ -4,7 +4,7 @@ import { LogOut, Pencil, RefreshCw, Share2, Trash2, UserMinus } from "lucide-rea
 import { TripForm } from "../components/TripForm";
 import { Avatar, ConfirmSheet, Sheet, useCloseSheet } from "../components/ui";
 import { clearTrip, deleteTrip, inviteLink, leaveTrip, nameOf, renewInvite, updateTrip, type TripInput } from "../lib/data";
-import { copy, share } from "../lib/share";
+import { share } from "../lib/share";
 import { save, toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
 
@@ -34,10 +34,8 @@ export default function Group() {
 
   return (
     <main className="page">
-      <section className="card">
-        <h2 className="card-title">Invitar</h2>
-        <p>Quien abra este link puede sumarse, ver y editar el viaje.</p>
-        <button type="button" className="invite-link" onClick={() => copy(link, "Link copiado")}><span className="sr-only">Copiar link de invitación: </span>{link.replace(/^https?:\/\//, "")}</button>
+      <section className="card invite">
+        <h2 className="card-title">Invitar al viaje</h2>
         <div className="actions">
           {owner && <button type="button" className="btn" onClick={() => setOpen("renovar")}><RefreshCw size={18} aria-hidden /> Cambiar link</button>}
           <button type="button" className="btn btn-primary" onClick={() => share(trip.name, `Sumate a ${trip.name}`, link)}><Share2 size={18} aria-hidden /> Compartir</button>
