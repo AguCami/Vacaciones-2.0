@@ -57,6 +57,21 @@ describe("moneda del viaje", () => {
   });
 });
 
+describe("cómo llegar", () => {
+  const from = { name: "Jesús María", lat: -30.98, lon: -64.09 }, to = { name: "Bombinhas", lat: -27.15, lon: -48.49 };
+  it("lo define el dueño y lo ve el grupo", async () => {
+    await assertSucceeds(join("beto", CODE));
+    await assertFails(updateDoc(doc(db("beto"), "trips/t"), { route: { from, to } }));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { route: { from, to } }));
+    await assertSucceeds(getDoc(doc(db("beto"), "trips/t")));
+    await assertFails(updateDoc(doc(db("beto"), "trips/t"), { route: null }));
+    await assertSucceeds(join("caro", CODE));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { route: null }));
+  });
+  it.each([{ from }, { from, to: { name: "Bombinhas", lat: null, lon: null } }, { from, to, via: to }, { from: { ...from, lat: 200 }, to }, "x"])("rechaza datos inválidos %#", (route) =>
+    assertFails(updateDoc(doc(db("ana"), "trips/t"), { route })));
+});
+
 describe("unirse", () => {
   it("con el código correcto", async () => {
     await assertSucceeds(join("beto", CODE));

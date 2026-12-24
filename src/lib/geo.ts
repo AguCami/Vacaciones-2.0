@@ -1,4 +1,4 @@
-import type { Place, PlanItem } from "./data";
+import type { PlanItem } from "./data";
 
 export interface Point { lat: number; lon: number }
 export interface Found extends Point { name: string; detail: string }
@@ -188,29 +188,8 @@ function remember(key: string, path: Path) {
     // Sin espacio: la ruta se vuelve a pedir la próxima vez.
   }
 }
-const ORIGINS = "salidas";
-export const clearRoutes = () => {
-  localStorage.removeItem(STORE);
-  localStorage.removeItem(ORIGINS);
-};
+export const clearRoutes = () => localStorage.removeItem(STORE);
 
-/** De dónde sale cada uno puede ser distinto, y suele ser su casa: queda solo en este teléfono. */
-export interface Trek { from: Place; /** Solo si el viaje no tiene ubicado su destino. */ to?: Place }
-function treks(): Record<string, Trek> {
-  try {
-    return JSON.parse(localStorage.getItem(ORIGINS) ?? "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
-export const readTrek = (tripId: string): Trek | null => treks()[tripId] ?? null;
-export function saveTrek(tripId: string, trek: Trek) {
-  try {
-    localStorage.setItem(ORIGINS, JSON.stringify({ ...treks(), [tripId]: trek }));
-  } catch {
-    // Sin espacio: vale hasta cerrar la pantalla.
-  }
-}
 /** Abre Google Maps con el recorrido completo. */
 export const googleLink = (from: Point, to: Point) =>
   `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=driving`;

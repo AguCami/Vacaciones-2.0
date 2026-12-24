@@ -21,13 +21,23 @@ service cloud.firestore {
       return m.keys().hasOnly(['name']) && text(m.name, 60);
     }
 
+    function validPlace(p) {
+      return p.keys().hasOnly(['name', 'lat', 'lon']) && text(p.name, 120) && validCoords(p);
+    }
+
+    // Cómo llegar: de dónde salen y a dónde van, los dos ubicados en el mapa.
+    function validRoute(r) {
+      return r == null || (r.keys().hasOnly(['from', 'to'])
+        && validPlace(r.from) && r.from.lat != null
+        && validPlace(r.to) && r.to.lat != null);
+    }
+
     function validTrip(d) {
       return d.keys().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'ownerId',
-          'memberIds', 'members', 'inviteCode', 'createdAt'])
+          'memberIds', 'members', 'inviteCode', 'createdAt', 'route'])
         && text(d.name, 60)
-        && d.place.keys().hasOnly(['name', 'lat', 'lon'])
-        && text(d.place.name, 120)
-        && validCoords(d.place)
+        && validPlace(d.place)
+        && validRoute(d.get('route', null))
         && day(d.startDate) && day(d.endDate) && d.startDate <= d.endDate
         && currency(d.currency)
         && d.inviteCode is string && d.inviteCode.matches('^[A-Z0-9]{12}$')
@@ -55,7 +65,7 @@ service cloud.firestore {
 
       // El dueño edita los datos, renueva la invitación o saca gente (nunca agrega).
       allow update: if signedIn() && before().ownerId == uid() && validTrip(after())
-        && changed().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'inviteCode', 'memberIds'])
+        && changed().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'inviteCode', 'memberIds', 'route'])
         && before().memberIds.hasAll(after().memberIds)
         && uid() in after().memberIds;
 

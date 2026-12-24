@@ -6,7 +6,7 @@ import { PlanSheet } from "../components/PlanForm";
 import { TrekSheet } from "../components/TrekSheet";
 import { Choice } from "../components/ui";
 import { shortDay, today } from "../lib/dates";
-import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, readTrek, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
+import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
 import type { Place, PlanItem } from "../lib/data";
 import { dayNumber, kinds } from "../lib/plan";
 import { toast } from "../lib/toast";
@@ -15,13 +15,14 @@ import { useTripData } from "./TripLayout";
 const ROUTE_CREDIT = 'Rutas: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM · FOSSGIS</a>';
 
 export default function MapPage() {
-  const { trip, plan } = useTripData();
+  const { me: user, trip, plan } = useTripData();
+  const owner = trip.ownerId === user.uid;
   const stops = useMemo(() => plan.filter(hasPlace), [plan]);
   const days = [...new Set(stops.map((s) => s.date))];
-  const [chosen, setChosen] = useState(() => (days.includes(today()) ? today() : (days[0] ?? "todo")));
-  const day = chosen === "ida" || days.includes(chosen) ? chosen : "todo";
+  const [chosen, setChosen] = useState(() => (trip.route && today() <= trip.startDate ? "ida" : days.includes(today()) ? today() : (days[0] ?? "todo")));
+  const canGo = owner || !!trip.route;
+  const day = (chosen === "ida" && canGo) || days.includes(chosen) ? chosen : "todo";
   const going = day === "ida";
-  const [trek, setTrek] = useState(() => readTrek(trip.id));
   const [editingTrek, setEditingTrek] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [selected, setSelected] = useState<string | null>(null);
@@ -31,10 +32,10 @@ export default function MapPage() {
 
   const shown = useMemo(() => (day === "todo" ? stops : stops.filter((s) => s.date === day)), [stops, day]);
   const missing = plan.filter((i) => !hasPlace(i) && (day === "todo" || i.date === day)).length;
-  const from = going ? trek?.from ?? null : null;
-  const to = trip.place.lat != null ? trip.place : trek?.to ?? null;
+  const from = going ? trip.route?.from ?? null : null;
+  const to = trip.route?.to ?? null;
   const ends = useMemo<RoutePoint[]>(() => (isPlaced(from) && isPlaced(to)
-    ? [{ id: "salida", kind: "traslado", lat: from.lat, lon: from.lon }, { id: "llegada", kind: "traslado", lat: to.lat, lon: to.lon }] : []), [from, to?.lat, to?.lon]);
+    ? [{ id: "salida", kind: "traslado", lat: from.lat, lon: from.lon }, { id: "llegada", kind: "traslado", lat: to.lat, lon: to.lon }] : []), [from?.lat, from?.lon, to?.lat, to?.lon]);
   const pins = useMemo<Pin[]>(() => {
     if (going) return ends.map((p, i) => ({ ...p, label: i ? "B" : "A", title: (i ? to : from)?.name ?? "" }));
     const far = day === "todo" ? new Set<string>() : farFlights(shown);
@@ -63,12 +64,12 @@ export default function MapPage() {
   return (
     <main className="map-page">
       <h2 className="sr-only">Mapa del viaje</h2>
-      <div className="map-bar">
+      {(canGo || days.length > 0) && <div className="map-bar">
           <Choice
             label="Día" value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
-            options={[{ value: "ida", label: "Cómo llegar" }, ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "Paradas" }] : [])]}
+            options={[...(canGo ? [{ value: "ida", label: "Cómo llegar" }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? "Todo el viaje" : "Paradas" }] : [])]}
           />
-      </div>
+      </div>}
 
       <div className="map-area">
         <LeafletMap
@@ -91,7 +92,7 @@ export default function MapPage() {
                   : <><strong>{formatLeg(total)}</strong> en auto</>}
               </p>
               {status === "error" && <button type="button" className="icon-btn" onClick={retry} aria-label="Volver a calcular la ruta"><RefreshCw size={20} /></button>}
-              <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>Cambiar salida</button>
+              {owner && <button type="button" className="link-btn" onClick={() => setEditingTrek(true)}>Cambiar ruta</button>}
             </div>
             <p><b>{from.name}</b> → <b>{to.name}</b></p>
             <p className="muted">El tiempo es de manejo, sin contar paradas ni el cruce de frontera.</p>
@@ -102,8 +103,8 @@ export default function MapPage() {
           </section>
         ) : (
           <div className="map-empty">
-            <p><strong>¿Desde dónde salen?</strong> Elegí la ciudad y te mostramos el camino hasta {trip.place.name}.</p>
-            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden /> Elegir la salida</button>
+            <p><strong>¿Desde dónde salen?</strong> Marcá la ruta hasta {trip.place.name} y la ve todo el grupo.</p>
+            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden /> Marcar la ruta</button>
           </div>
         )
       ) : stops.length === 0 ? (
@@ -159,7 +160,7 @@ export default function MapPage() {
           </ol>
         </section>
       )}
-      {editingTrek && <TrekSheet trek={trek} onSave={setTrek} onClose={() => setEditingTrek(false)} />}
+      {editingTrek && <TrekSheet onClose={() => setEditingTrek(false)} />}
       {adding && <PlanSheet date={day === "todo" ? undefined : day} onClose={() => setAdding(false)} />}
     </main>
   );

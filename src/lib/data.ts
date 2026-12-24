@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, where, writeBatch,
-  type DocumentReference,
+  type DocumentReference, updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { Session } from "./auth";
@@ -22,7 +22,10 @@ export interface Trip {
   /** Incluye a quienes ya se fueron, para que las cuentas sigan mostrando su nombre. */
   members: Record<string, { name: string }>;
   inviteCode: string;
+  /** Cómo llegar. Lo define quien creó el viaje. */
+  route?: Route | null;
 }
+export interface Route { from: Place; to: Place }
 export type TripInput = Pick<Trip, "name" | "place" | "startDate" | "endDate" | "currency">;
 
 export type PlanKind = "vuelo" | "alojamiento" | "traslado" | "comida" | "actividad";
@@ -126,6 +129,8 @@ export async function updateTrip(trip: Trip, input: TripInput, expenses: Expense
   batch.update(doc(db, "invites", trip.inviteCode), { tripName: input.name });
   return batch.commit();
 }
+
+export const setRoute = (trip: Trip, route: Route | null) => updateDoc(doc(db, "trips", trip.id), { route });
 
 /** Anula el link anterior. Si se indica una persona, además la saca del viaje. */
 export function renewInvite(trip: Trip, remove?: string) {
