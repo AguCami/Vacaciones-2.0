@@ -49,32 +49,70 @@ export function headsWest(road: Road, now: number): boolean {
 /* Estaciones y lugares para comer sobre el camino */
 
 export type Need = "fuel" | "restaurant";
-export interface Service { place: Place; km: number; /** Kilómetros desde la carga anterior. */ gap: number }
+export interface Spot { place: Place; km: number; brand: string; named: boolean }
+export interface Service extends Spot {
+  /** Kilómetros desde la carga anterior. */
+  gap: number;
+  /** Todas las que aparecieron en el tramo, de la más lejana a la más cercana. */
+  options: Spot[];
+  /** Hasta qué kilómetro hacia atrás se buscó. */
+  from: number;
+}
 const STEP = 40;
 const ON_ROAD = 400;
 const NEAR_STOP = 10;
-const known = new Map<string, Service[]>();
+const FULL = 40;
+
+/** Las que se pueden pedir. */
+export const BRANDS = ["YPF", "Shell", "Axion", "Puma", "Gulf", "Petrobras", "Ipiranga"];
+// Conocidas pero chicas o regionales: alcanzan para confiar, no para llenar la pantalla de opciones.
+const OTHERS = ["SIM", "Voy", "Dapsa", "Refinor", "ALE", "Buffon", "Charrua", "Graal", "Rodoil"];
+const patterns = [...BRANDS, ...OTHERS].map((b) => [b, new RegExp(`(^|[^\\p{L}])${b}([^\\p{L}]|$)`, "iu")] as const);
+export const brandOf = (...tags: (string | undefined)[]) => patterns.find(([, re]) => tags.some((t) => t && re.test(t)))?.[0] ?? "";
+
+const same = (a: Spot, b: Spot) => a.place.lat === b.place.lat && a.place.lon === b.place.lon;
+export function joinSpots(a: Spot[], b: Spot[]): Spot[] {
+  return [...a, ...b.filter((x) => !a.some((y) => same(x, y)))].sort((x, y) => y.km - x.km);
+}
+/** 2: la marca pedida (o cualquiera conocida, si no pidieron). 1: conocida o con nombre. 0: el resto. */
+function rank(s: Spot, need: Need, brands: string[]): number {
+  if (need !== "fuel") return s.named ? 2 : 0;
+  if (!s.brand) return 0;
+  return !brands.length || brands.includes(s.brand) ? 2 : 1;
+}
+const best = (list: Spot[], need: Need, brands: string[]) =>
+  [...list].sort((a, b) => rank(b, need, brands) - rank(a, need, brands) || Number(b.named) - Number(a.named) || b.km - a.km)[0];
+
+export interface Search { road: Road; need: Need; every: number; brands: string[]; stops: Place[] }
 
 /**
- * Una parada cada `every` km como mucho. Desde ese límite se retrocede por el camino hasta
- * encontrar una, y si ya hay una parada elegida a mano en esa zona, se busca ahí. Son pocas consultas y solo al tocar el botón: el servidor es comunitario.
+ * Una parada cada `every` km como mucho, a partir de las ya elegidas (`start`). Desde ese límite se
+ * retrocede por el camino hasta dar con una de la marca pedida; si no aparece, queda la mejor de las otras.
+ * Si hay una parada elegida a mano en esa zona, se busca ahí. Son pocas consultas y solo al tocar el botón: el servidor es comunitario.
  */
-export async function servicesAlong(road: Road, need: Need, every: number, stops: Place[], signal: AbortSignal, onStep: (done: number) => void): Promise<Service[]> {
+export async function servicesAlong({ road, need, every, brands, stops }: Search, start: Service[], signal: AbortSignal, onStep: (done: number) => void): Promise<Service[]> {
   const total = roadLength(road);
   const planned = stops.map((p) => along(road, p as Point).km);
-  const id = `${need}:${every}:${total.toFixed(1)}:${road.line[0]}:${planned.map(Math.round)}`;
-  const hit = known.get(id);
-  if (hit) return hit;
-  const out: Service[] = [];
-  let last = 0, limit = every;
+  const out = [...start];
+  let last = out[out.length - 1]?.km ?? 0, limit = last + every;
   while (limit < total) {
     onStep(limit / total);
-    let found: Omit<Service, "gap"> | null = null;
+    let options: Spot[] = [], from = limit;
     const stop = Math.max(...planned.filter((k) => k > last + every * 0.5 && k <= limit));
-    if (stop > 0) found = await farthest(road, need, Math.max(last, stop - NEAR_STOP), Math.min(limit, stop + NEAR_STOP), signal);
-    for (let hi = limit; !found && hi > last + every * 0.35; hi -= STEP) found = await farthest(road, need, Math.max(last, hi - STEP), hi, signal);
-    if (found) {
-      out.push({ ...found, gap: found.km - last });
+    if (stop > 0) {
+      from = Math.max(last, stop - NEAR_STOP);
+      options = await spots(road, need, from, Math.min(limit, stop + NEAR_STOP), signal);
+    }
+    if (!options.length) {
+      for (let hi = limit; hi > last + every * (options.length ? 0.5 : 0.35); hi -= STEP) {
+        from = Math.max(last, hi - STEP);
+        options = joinSpots(options, await spots(road, need, from, hi, signal));
+        if (options.some((s) => rank(s, need, brands) === 2)) break;
+      }
+    }
+    if (options.length) {
+      const found = best(options, need, brands);
+      out.push({ ...found, gap: found.km - last, options, from });
       last = found.km;
       limit = last + every;
     } else {
@@ -82,37 +120,71 @@ export async function servicesAlong(road: Road, need: Need, every: number, stops
       limit += STEP * 2;
     }
   }
-  known.set(id, out);
   return out;
 }
 
-async function farthest(road: Road, need: Need, lo: number, hi: number, signal: AbortSignal) {
+/** Cambia una parada por otra del mismo tramo. Las siguientes se recalculan solo si ya no alcanzan. */
+export async function swapService(search: Search, list: Service[], i: number, spot: Spot, signal: AbortSignal, onStep: (done: number) => void): Promise<Service[]> {
+  const kept = [...list.slice(0, i), { ...list[i], ...spot, gap: spot.km - (list[i - 1]?.km ?? 0) }];
+  const next = list[i + 1];
+  const end = next?.km ?? roadLength(search.road);
+  if (end - spot.km <= search.every) return next ? [...kept, { ...next, gap: next.km - spot.km }, ...list.slice(i + 2)] : kept;
+  return servicesAlong(search, kept, signal, onStep);
+}
+
+/** Más opciones para una parada, retrocediendo hasta que aparezca alguna o se llegue a la anterior. */
+export async function moreSpots({ road, need }: Search, list: Service[], i: number, signal: AbortSignal): Promise<Service> {
+  const floor = list[i - 1]?.km ?? 0;
+  let { options, from } = list[i];
+  const before = options.length;
+  while (from > floor + 1 && options.length === before) {
+    const hi = from;
+    from = Math.max(floor, hi - STEP);
+    options = joinSpots(options, await spots(road, need, from, hi, signal));
+  }
+  // La anterior no es una opción: ya paran ahí.
+  return { ...list[i], options: options.filter((s) => s.km > floor + 0.1), from };
+}
+
+const known = new Map<string, any[]>();
+async function spots(road: Road, need: Need, lo: number, hi: number, signal: AbortSignal): Promise<Spot[]> {
   const part = road.line.filter((_, i) => road.km[i] >= lo && road.km[i] <= hi);
   const ends = [pointAt(road, lo), pointAt(road, hi)];
   const lats = [...part.map((p) => p[0]), ...ends.map((p) => p.lat)], lons = [...part.map((p) => p[1]), ...ends.map((p) => p.lon)];
   const edge = 0.005;
   const params = new URLSearchParams({
-    amenity: need, format: "jsonv2", addressdetails: "1", limit: "40", bounded: "1", "accept-language": "es",
+    amenity: need, format: "jsonv2", addressdetails: "1", extratags: "1", limit: String(FULL), bounded: "1", "accept-language": "es",
     viewbox: [Math.min(...lons) - edge, Math.max(...lats) + edge, Math.max(...lons) + edge, Math.min(...lats) - edge].map((n) => n.toFixed(4)).join(","),
   });
   const url = `https://nominatim.openstreetmap.org/search?${params}`;
-  const ask = () => polite<any[]>(() => getJson(url, signal), signal);
-  const list = await ask().catch((e) => { if (signal.aborted) throw e; return ask(); });
-  const near = list
+  let list = known.get(url);
+  if (!list) {
+    const ask = () => polite<any[]>(() => getJson(url, signal), signal);
+    list = await ask().catch((e) => { if (signal.aborted) throw e; return ask(); });
+    known.set(url, list);
+  }
+  // En una ciudad grande la respuesta viene cortada: se mira por mitades.
+  if (list.length >= FULL && hi - lo > STEP / 4) {
+    const mid = (lo + hi) / 2;
+    return joinSpots(await spots(road, need, mid, hi, signal), await spots(road, need, lo, mid, signal));
+  }
+  return list
     .map((r) => {
       const a = r.address ?? {};
       const town = (a.city ?? a.town ?? a.village ?? a.municipality ?? a.county ?? "").replace(/^Munic[ií]pio de(l)? /i, "");
-      const name = [r.name || (need === "fuel" ? "Estación de servicio" : "Restaurante"), town].filter(Boolean).join(", ").slice(0, 120);
-      const place = { name, lat: Number(r.lat), lon: Number(r.lon) };
-      return { place, named: !!r.name, ...along(road, place, lo, hi) };
+      const brand = need === "fuel" ? brandOf(r.name, r.extratags?.brand) : "";
+      const own = r.name || (need === "fuel" ? "Estación de servicio" : "Restaurante");
+      const title = brand && !brandOf(r.name) ? (r.name ? `${brand} (${r.name})` : brand) : own;
+      const place = { name: [title, town].filter(Boolean).join(", ").slice(0, 120), lat: Number(r.lat), lon: Number(r.lon) };
+      return { place, brand, named: !!(r.name || brand), ...along(road, place, lo, hi) };
     })
     .filter((s) => s.off <= ON_ROAD)
-    .sort((a, b) => Number(b.named) - Number(a.named) || b.km - a.km);
-  return near[0] ? { place: near[0].place, km: near[0].km } : null;
+    .map(({ off: _, ...s }) => s)
+    .sort((a, b) => b.km - a.km);
 }
 
 /** Suma paradas nuevas entre las que ya había, según el kilómetro de cada una. */
-export function mergeStops(road: Road, via: Place[], added: Service[]): Place[] {
+export function mergeStops(road: Road, via: Place[], added: { place: Place; km: number }[]): Place[] {
   const all = via.map((place) => ({ place, km: along(road, place as Point).km }));
   for (const s of added) {
     const i = all.findIndex((x) => x.km > s.km);

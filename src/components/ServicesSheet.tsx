@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Fuel, UtensilsCrossed } from "lucide-react";
 import { MAX_VIA, setRoute, type Route } from "../lib/data";
-import { mergeStops, roadLength, servicesAlong, type Need, type Road, type Service } from "../lib/road";
+import { BRANDS, mergeStops, moreSpots, roadLength, servicesAlong, swapService, type Need, type Road, type Search, type Service, type Spot } from "../lib/road";
 import { save } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { Choice, Sheet, useCloseSheet } from "./ui";
 
+const key = (s: Spot) => `${s.place.lat},${s.place.lon}`;
 const km = (n: number) => `${Math.round(n).toLocaleString("es-AR")} km`;
 
 /** Sugiere estaciones de servicio o lugares para comer sobre el camino. */
@@ -22,29 +23,34 @@ function Services({ road }: { road: Road }) {
   const [need, setNeed] = useState<Need>("fuel");
   const [every, setEvery] = useState("350");
   const [found, setFound] = useState<Service[] | null>(null);
-  const [chosen, setChosen] = useState(new Set<number>());
+  const [brands, setBrands] = useState<string[]>([]);
+  // Las que destildaron, por ubicación: la lista cambia al reemplazar una.
+  const [skipped, setSkipped] = useState(new Set<string>());
+  const [open, setOpen] = useState<number | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState(false);
   const request = useRef<AbortController>(null);
   useEffect(() => () => request.current?.abort(), []);
 
+  const search: Search = { road, need, every: Number(every), brands: need === "fuel" ? brands : [], stops: via };
   function change(set: () => void) {
     request.current?.abort();
     set();
     setFound(null);
+    setSkipped(new Set());
+    setOpen(null);
     setProgress(null);
     setError(false);
   }
-  async function search() {
+  async function run(job: (signal: AbortSignal) => Promise<Service[]>) {
+    request.current?.abort();
     const control = (request.current = new AbortController());
     setError(false);
     setProgress(0);
     try {
-      const list = await servicesAlong(road, need, Number(every), via, control.signal, setProgress);
+      const list = await job(control.signal);
       if (control.signal.aborted) return;
-      const isNew = (s: Service) => !via.some((v) => v.lat === s.place.lat && v.lon === s.place.lon);
       setFound(list);
-      setChosen(new Set(list.map((_, i) => i).filter((i) => isNew(list[i])).slice(0, room)));
     } catch (e) {
       if (control.signal.aborted) return;
       console.warn("Paradas sobre la ruta", e);
@@ -52,11 +58,29 @@ function Services({ road }: { road: Road }) {
     }
     setProgress(null);
   }
+  const find = () => run((signal) => servicesAlong(search, [], signal, setProgress));
+  const more = (i: number) => run(async (signal) => {
+    const next = await moreSpots(search, found!, i, signal);
+    return found!.map((s, k) => (k === i ? next : s));
+  });
+  function swap(i: number, spot: Spot) {
+    setOpen(null);
+    setSkipped((s) => { const next = new Set(s); next.delete(key(spot)); return next; });
+    run((signal) => swapService(search, found!, i, spot, signal, setProgress));
+  }
+
+  const isNew = (s: Spot) => !via.some((v) => v.lat === s.place.lat && v.lon === s.place.lon);
+  const chosen = (found ?? []).filter((s) => isNew(s) && !skipped.has(key(s))).slice(0, room);
+  function toggle(s: Spot) {
+    // Las que no entraban por el tope quedan destildadas, para que sacar una no tilde otra sola.
+    const on = new Set(chosen.map(key));
+    if (!on.delete(key(s))) on.add(key(s));
+    setSkipped(new Set(found!.map(key).filter((k) => !on.has(k))));
+  }
   function add() {
-    save(setRoute(trip, { ...route, via: mergeStops(road, via, found!.filter((_, i) => chosen.has(i))) }));
+    save(setRoute(trip, { ...route, via: mergeStops(road, via, chosen) }));
     close();
   }
-  const toggle = (i: number) => setChosen((s) => { const next = new Set(s); if (!next.delete(i)) next.add(i); return next; });
   const busy = progress != null;
   const fuel = need === "fuel";
   const tail = found?.length ? roadLength(road) - found[found.length - 1].km : 0;
@@ -72,23 +96,63 @@ function Services({ road }: { road: Road }) {
           <span className="field-label" aria-hidden>{fuel ? "Cargar cada" : "Parar cada"}</span>
           <Choice label={fuel ? "Cargar cada" : "Parar cada"} value={every} onChange={(e) => change(() => setEvery(e))} options={["200", "250", "300", "350", "400"].map((n) => ({ value: n, label: `${n} km` }))} />
         </div>
+        {fuel && (
+          <div className="field">
+            <span className="field-label" aria-hidden>Marcas preferidas</span>
+            <fieldset className="chips">
+              <legend className="sr-only">Marcas preferidas</legend>
+              {BRANDS.map((b) => (
+                <label key={b} className="chip">
+                  <input type="checkbox" checked={brands.includes(b)} onChange={() => change(() => setBrands(brands.includes(b) ? brands.filter((x) => x !== b) : [...brands, b]))} />
+                  <span>{b}</span>
+                </label>
+              ))}
+            </fieldset>
+            {!found && <span className="field-hint">Podés marcar varias. Si no marcás ninguna, buscamos cualquiera conocida.</span>}
+          </div>
+        )}
         {!found && <p className="muted">{fuel ? "Es la distancia máxima entre cargas. Elegí menos de lo que rinde el tanque, para no llegar justo." : "Es la distancia máxima entre una parada y la otra."}</p>}
-        {busy && <p role="status">Buscando sobre la ruta… {Math.round(progress! * 100)}%</p>}
+        {busy && !found && <p role="status">Buscando sobre la ruta… {Math.round(progress! * 100)}%</p>}
         {error && <p className="error" role="alert">El buscador no respondió. Probá de nuevo en un rato.</p>}
         {found?.length === 0 && <p role="status">No encontramos {fuel ? "estaciones" : "lugares"} cargados en el mapa sobre esta ruta.</p>}
         {!!found?.length && (
           <>
             <div>
-              {found.map((s, i) => (
-                <label key={i} className="idea">
-                  <input type="checkbox" checked={chosen.has(i)} disabled={!chosen.has(i) && chosen.size >= room} onChange={() => toggle(i)} />
-                  <span className="stop-text">
-                    <strong>{s.place.name}</strong>
-                    <small>Kilómetro {Math.round(s.km).toLocaleString("es-AR")}, a {km(s.gap)} de la anterior</small>
-                    {s.gap > Number(every) + 1 && <small className="notes">Tramo largo: no encontramos otra antes.</small>}
-                  </span>
-                </label>
-              ))}
+              {found.map((s, i) => {
+                const on = chosen.includes(s);
+                return (
+                  <div key={key(s)} className="service">
+                    <div className="service-row">
+                      <label className="idea">
+                        <input type="checkbox" checked={on} disabled={!on && (chosen.length >= room || !isNew(s))} onChange={() => toggle(s)} />
+                        <span className="stop-text">
+                          <strong>{s.place.name}</strong>
+                          <small>Km {Math.round(s.km).toLocaleString("es-AR")} · tramo de {km(s.gap)}</small>
+                          {!isNew(s) && <small className="notes">Ya está en la ruta.</small>}
+                          {fuel && !s.brand && <small className="notes">Sin marca conocida: confirmen que venda nafta.</small>}
+                          {fuel && s.brand && brands.length > 0 && !s.options.some((o) => brands.includes(o.brand)) && <small className="notes">No apareció {brands.join(" ni ")} en este tramo.</small>}
+                          {s.gap > Number(every) + 1 && <small className="notes">Tramo largo: no encontramos otra antes.</small>}
+                        </span>
+                      </label>
+                      {isNew(s) && <button type="button" className="mini" aria-expanded={open === i} aria-label={`${open === i ? "Cerrar" : "Cambiar"} ${s.place.name}`} disabled={busy} onClick={() => setOpen(open === i ? null : i)}>{open === i ? "Cerrar" : "Cambiar"}</button>}
+                    </div>
+                    {open === i && (
+                      <div className="service-options">
+                        {s.options.filter((o) => key(o) !== key(s)).map((o) => (
+                          <button key={key(o)} type="button" disabled={busy} onClick={() => swap(i, o)}>
+                            <strong>{o.place.name}</strong>
+                            <small>Km {Math.round(o.km).toLocaleString("es-AR")}{fuel && !o.brand ? " · sin marca conocida" : ""}</small>
+                          </button>
+                        ))}
+                        {s.options.length < 2 && <p className="muted">No hay otra cerca.</p>}
+                        {s.from > (found[i - 1]?.km ?? 0) + 1
+                          ? <button type="button" className="service-more" disabled={busy} onClick={() => more(i)}>{busy ? "Buscando…" : "Buscar más atrás en la ruta"}</button>
+                          : <p className="muted">Son todas las que hay hasta la anterior.</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <p className="muted">De la última hasta la llegada quedan {km(tail)}. Los datos son de OpenStreetMap: confirmen que esté abierta{fuel ? " y si tiene baño" : ""}.</p>
             {room < found.length && <p className="muted">Entran hasta {MAX_VIA} paradas en total.</p>}
@@ -97,8 +161,8 @@ function Services({ road }: { road: Road }) {
       </div>
       <div className="sheet-foot">
         {found?.length
-          ? <button type="button" className="btn btn-primary btn-wide" onClick={add} disabled={!chosen.size}>Agregar {chosen.size === 1 ? "1 parada" : `${chosen.size} paradas`}</button>
-          : <button type="button" className="btn btn-primary btn-wide" onClick={search} disabled={busy}>{busy ? "Buscando…" : fuel ? "Buscar estaciones" : "Buscar lugares"}</button>}
+          ? <button type="button" className="btn btn-primary btn-wide" onClick={add} disabled={!chosen.length || busy}>{busy ? "Buscando…" : `Agregar ${chosen.length === 1 ? "1 parada" : `${chosen.length} paradas`}`}</button>
+          : <button type="button" className="btn btn-primary btn-wide" onClick={find} disabled={busy}>{busy ? "Buscando…" : fuel ? "Buscar estaciones" : "Buscar lugares"}</button>}
       </div>
     </>
   );

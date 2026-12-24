@@ -406,6 +406,15 @@ input[type="checkbox"] { flex: none; width: 24px; height: 24px; margin: 0; accen
 .idea + .idea { border-top: 1px solid var(--line); }
 .idea strong svg { vertical-align: -2px; color: var(--action); }
 .idea:has(input:not(:checked)) .stop-text { opacity: 0.8; }
+.service + .service { border-top: 1px solid var(--line); }
+.service-row { display: flex; align-items: center; gap: 8px; }
+.service-row .idea { flex: 1; min-width: 0; }
+.service-row .mini { flex: none; }
+.service-options { margin: 0 0 14px; padding: 4px 16px; border-radius: 20px; background: var(--sunk); }
+.service-options > button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px; padding: 8px 0; text-align: left; }
+.service-options > * + * { border-top: 1px solid var(--line); }
+.service-options > p { padding: 12px 0; font-size: 0.875rem; }
+.service-options .service-more { color: var(--action); font-weight: 600; }
 .ideas-note { font-size: 0.875rem; }
 
 .version { text-align: center; font-size: 0.875rem; font-weight: 600; }

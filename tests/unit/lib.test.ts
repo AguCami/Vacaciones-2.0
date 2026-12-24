@@ -1,4 +1,4 @@
-import { along, headsWest, measure, mergeStops, pointAt, servicesAlong } from "../../src/lib/road";
+import { along, brandOf, headsWest, measure, mergeStops, moreSpots, pointAt, servicesAlong, swapService } from "../../src/lib/road";
 import type { Place } from "../../src/lib/data";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { balances, byCurrency, formatMoney, parseAmount, settle, splitEvenly } from "../../src/lib/money";
@@ -250,14 +250,18 @@ describe("sobre el camino", () => {
       return Response.json(lons.filter((l) => l >= w && l <= e).map((l) => ({ name: `E${l}`, lat: "0.001", lon: String(l), address: { town: "Pueblo" } })));
     });
   };
-  const plan = async (every: number, stops: Place[] = []) => {
-    const list = servicesAlong(road, "fuel", every, stops, new AbortController().signal, () => {});
+  const signal = new AbortController().signal;
+  const search = (every: number, stops: Place[] = [], brands: string[] = []) => ({ road, need: "fuel" as const, every, stops, brands });
+  const plan = async (every: number, stops: Place[] = [], brands: string[] = []) => {
+    const list = servicesAlong(search(every, stops, brands), [], signal, () => {});
     // Las consultas van de a una por segundo.
     await vi.advanceTimersByTimeAsync(1e6);
     return list;
   };
   const run = async (every: number, stops?: Place[]) => (await plan(every, stops)).map((s) => s.place.lon);
-  beforeEach(() => { vi.useFakeTimers(); });
+  // El reloj nunca retrocede entre pruebas: la espera entre consultas se acuerda de la última.
+  let clock = Date.now();
+  beforeEach(() => { vi.useFakeTimers({ now: (clock += 1e8) }); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   it("elige la más lejana sin pasarse, y reintenta una vez", async () => {
     lookup([1, 2.6, 3.5, 5.1, 7.4, 9], 1);
@@ -271,6 +275,46 @@ describe("sobre el camino", () => {
     lookup([5]);
     const [s] = await plan(302);
     expect(s.gap).toBeGreaterThan(500);
+  });
+  const branded = (all: Record<string, number>) => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const [w, , e] = new URL(url).searchParams.get("viewbox")!.split(",").map(Number);
+      return Response.json(Object.entries(all).filter(([, l]) => l >= w && l <= e).map(([name, l]) => ({ name, lat: "0.001", lon: String(l) })));
+    });
+  };
+  it("reconoce la marca por el nombre o por el dato del mapa", () => {
+    expect(brandOf("Posto de Gasolina Shell Conesul")).toBe("Shell");
+    expect(brandOf("Posto Trevo", "Ipiranga")).toBe("Ipiranga");
+    expect(brandOf("Posto SIM")).toBe("SIM");
+    expect(brandOf("CAGSA")).toBe("");
+    expect(brandOf("Simón Valentín", undefined)).toBe("");
+  });
+  it("prefiere una conocida, y la marca pedida antes que otra", async () => {
+    branded({ CAGSA: 2.6, Shell: 2.5, YPF: 2 });
+    expect((await plan(303))[0].place.name).toBe("Shell");
+    expect((await plan(303, [], ["YPF"]))[0].place.name).toBe("YPF");
+    expect((await plan(303, [], ["Axion"]))[0].place.name).toBe("Shell");
+  });
+  it("al cambiar una, recalcula las siguientes solo si no alcanzan", async () => {
+    branded({ "Shell a": 2.6, "YPF a": 2.4, "Shell b": 5.2, "YPF b": 4.6, "Shell c": 7.8 });
+    const list = await plan(304);
+    expect(list.map((s) => s.place.name)).toEqual(["Shell a", "Shell b", "Shell c"]);
+    const ypf = list[0].options.find((o) => o.brand === "YPF")!;
+    const job = swapService(search(304), list, 0, ypf, signal, () => {});
+    await vi.advanceTimersByTimeAsync(1e6);
+    expect((await job).map((s) => s.place.name).slice(0, 2)).toEqual(["YPF a", "YPF b"]);
+    // Con margen de sobra, las demás quedan como estaban.
+    const same = await swapService(search(400), list, 0, ypf, signal, () => {});
+    expect(same.slice(2)).toEqual(list.slice(2));
+    expect(same[1].gap).toBeCloseTo(list[1].km - ypf.km);
+  });
+  it("busca más atrás hasta encontrar otra", async () => {
+    branded({ "Shell a": 2.6, "Axion a": 0.8 });
+    const list = await plan(305);
+    expect(list[0].options).toHaveLength(1);
+    const job = moreSpots(search(305), list, 0, signal);
+    await vi.advanceTimersByTimeAsync(1e6);
+    expect((await job).options.map((o) => o.brand)).toEqual(["Shell", "Axion"]);
   });
   it("suma las nuevas en orden", () => {
     const p = (name: string, lon: number) => ({ name, lat: 0, lon });
