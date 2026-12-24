@@ -40,5 +40,6 @@ export function explain(error: unknown): string {
   const status = statusOf(error);
   if (status === 429) return "Se agotaron las consultas gratis por ahora. Probá más tarde.";
   if (status === 401 || status === 403 || (error as { code?: string })?.code === "api-not-enabled") return "Gemini todavía no está activado en esta app.";
+  if (String(error).includes("AppCheck")) return "Google no pudo verificar la app. Si usás VPN o un bloqueador, apagalo y probá de nuevo.";
   return "Gemini no respondió. Revisá la conexión y probá de nuevo.";
 }
