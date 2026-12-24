@@ -113,6 +113,7 @@ export default function Login() {
             : <button type="button" className="link-btn" onClick={() => go("entrar")}>Ya tengo cuenta</button>}
         </nav>
       </section>
+      <p className="version"><span>Versión {__VERSION__}</span></p>
     </main>
   );
 }
