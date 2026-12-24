@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Car, ExternalLink, Footprints, Fuel, LocateFixed, MapPinPlus, Navigation, Pencil, Play, Plus, Square, RefreshCw } from "lucide-react";
+import { Car, ExternalLink, Footprints, Fuel, LocateFixed, MapPinPlus, Navigation, Pencil, Plus, RefreshCw } from "lucide-react";
 import LeafletMap, { type Line, type Pin } from "../components/LeafletMap";
 import { PlanSheet } from "../components/PlanForm";
 import { ServicesSheet } from "../components/ServicesSheet";
@@ -94,7 +94,6 @@ export default function MapPage() {
           {road
             ? (
               <>
-                <button type="button" className="map-btn" onClick={drive.play} aria-label={drive.playing ? "Detener el recorrido" : "Ver el recorrido"}>{drive.playing ? <Square size={20} /> : <Play size={22} />}</button>
                 <button type="button" className="map-btn" onClick={drive.follow} aria-label="Seguir mi viaje" aria-pressed={drive.live}><LocateFixed size={22} /></button>
               </>
             )
@@ -140,7 +139,7 @@ export default function MapPage() {
             <div className="actions">
               {owner && way.length < MAX_VIA + 2 && (
                 <>
-                  <button type="button" className="btn btn-primary" onClick={() => setServices(road)} disabled={!road}><Fuel size={18} aria-hidden /> Estaciones</button>
+                  <button type="button" className="btn" onClick={() => setServices(road)} disabled={!road}><Fuel size={18} aria-hidden /> Estaciones</button>
                   <button type="button" className="btn" onClick={() => setVia("nueva")} aria-label="Agregar parada"><MapPinPlus size={18} aria-hidden /> Parada</button>
                 </>
               )}
@@ -217,34 +216,17 @@ export default function MapPage() {
 const isPlaced = (p: Place | null): p is Place & Point => p?.lat != null && p.lon != null;
 type RoutePoint = Point & Pick<PlanItem, "id" | "kind">;
 type WayPoint = RoutePoint & { name: string; label: string };
-const PLAY_MS = 14000;
-/** El auto sobre la ruta: quieto en la salida, recorriéndola, o siguiendo la ubicación del teléfono. */
+/** El auto sobre la ruta: quieto en la salida o siguiendo la ubicación del teléfono. */
 function useDrive(road: Road | null) {
   const [km, setKm] = useState(0);
-  const [mode, setMode] = useState<"quieto" | "recorre" | "sigue">("quieto");
+  const [live, setLive] = useState(false);
   const [off, setOff] = useState<Point | null>(null);
   const [fixed, setFixed] = useState(false);
 
-  useEffect(() => { setMode("quieto"); setKm(0); setOff(null); }, [road]);
+  useEffect(() => { setLive(false); setKm(0); setOff(null); }, [road]);
 
   useEffect(() => {
-    if (!road || mode !== "recorre") return;
-    const total = roadLength(road);
-    let frame = 0;
-    let start = 0;
-    const step = (now: number) => {
-      start ||= now;
-      const t = Math.min(1, (now - start) / PLAY_MS);
-      setKm(t * total);
-      if (t < 1) frame = requestAnimationFrame(step);
-      else setMode("quieto");
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [mode, road]);
-
-  useEffect(() => {
-    if (!road || mode !== "sigue") return;
+    if (!road || !live) return;
     setFixed(false);
     let lock: WakeLockSentinel | null = null;
     let over = false;
@@ -261,27 +243,26 @@ function useDrive(road: Road | null) {
       (e) => {
         if (e.code !== e.PERMISSION_DENIED) return;
         toast("Para seguir el viaje, permití la ubicación en los ajustes del navegador.");
-        setMode("quieto");
+        setLive(false);
       },
       { enableHighAccuracy: true, maximumAge: 5000 },
     );
     return () => { over = true; navigator.geolocation.clearWatch(watch); void lock?.release(); };
-  }, [mode, road]);
+  }, [live, road]);
 
-  const live = mode === "sigue" && fixed;
+  const found = live && fixed;
   const car = useMemo(() => {
     if (!road) return null;
     const p = pointAt(road, km);
-    return { ...p, ...(live && off), west: headsWest(road, km), follow: live };
-  }, [road, km, off, live]);
+    return { ...p, ...(found && off), west: headsWest(road, km), follow: found };
+  }, [road, km, off, found]);
   return {
-    car, km, live: mode === "sigue", playing: mode === "recorre",
-    play: () => { setOff(null); setMode(mode === "recorre" ? "quieto" : "recorre"); },
+    car, km, live,
     follow: () => {
-      if (mode === "sigue") return setMode("quieto");
+      if (live) return setLive(false);
       if (!navigator.geolocation) return toast("Este navegador no permite ver tu ubicación.");
       toast("El auto sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono.");
-      setMode("sigue");
+      setLive(true);
     },
   };
 }
