@@ -1,22 +1,25 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronRight, LogOut, Pencil, RefreshCw, Share2, Trash2, UserMinus } from "lucide-react";
+import { Car, ChevronRight, LogOut, Pencil, RefreshCw, Share2, Trash2, UserMinus } from "lucide-react";
+import { CarSheet } from "../components/CarSheet";
 import { SettingsSheet } from "../components/Settings";
 import { TripForm } from "../components/TripForm";
 import { Avatar, ConfirmSheet, Sheet, useCloseSheet } from "../components/ui";
 import { clearTrip, deleteTrip, inviteLink, leaveTrip, nameOf, renewInvite, updateTrip, type TripInput } from "../lib/data";
+import { carImage, carOf, fuels, kinds } from "../lib/car";
 import { share } from "../lib/share";
 import { save, toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
 import { t } from "../lib/i18n";
 
-type Open = "editar" | "renovar" | "borrar" | "salir" | "cuenta" | { member: string } | { remove: string } | null;
+type Open = "editar" | "renovar" | "borrar" | "salir" | "cuenta" | "vehiculo" | { member: string } | { remove: string } | null;
 
 export default function Group() {
   const { trip, me } = useTripData();
   const navigate = useNavigate();
   const [open, setOpen] = useState<Open>(null);
   const member = open !== null && typeof open === "object" && "member" in open ? open.member : null;
+  const car = carOf(trip);
   const owner = trip.ownerId === me.uid;
   const link = inviteLink(trip);
   const close = () => setOpen(null);
@@ -66,6 +69,10 @@ export default function Group() {
           {owner ? (
             <>
               <button type="button" onClick={() => setOpen("editar")}><Pencil size={20} aria-hidden />{t(" Nombre, destino, fechas y moneda")}</button>
+              <button type="button" className="car-row" onClick={() => setOpen("vehiculo")}>
+                <Car size={20} aria-hidden /><span>{t("Vehículo")}<small>{[car.name || kinds.find((k) => k.value === car.kind)?.label, fuels.find((f) => f.value === car.fuel)?.label].filter(Boolean).join(" · ")}</small></span>
+                <img src={carImage(car)} alt="" />
+              </button>
               <button type="button" className="minus" onClick={() => setOpen("borrar")}><Trash2 size={20} aria-hidden />{t(" Borrar viaje")}</button>
             </>
           ) : (
@@ -75,6 +82,7 @@ export default function Group() {
         {!owner && <p className="muted settings-end">{t("Los datos del viaje los cambia {0}, que lo organiza.", nameOf(trip, trip.ownerId))}</p>}
       </section>
 
+      {open === "vehiculo" && <CarSheet onClose={close} />}
       {open === "cuenta" && <SettingsSheet onClose={close} />}
       {member && (
         <Sheet title={nameOf(trip, member)} onClose={close}>

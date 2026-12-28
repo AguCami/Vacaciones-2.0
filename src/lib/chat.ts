@@ -1,6 +1,6 @@
 import type { Trip } from "./data";
 import { daysBetween } from "./dates";
-import { parseAmount, type Expense } from "./money";
+import { currencies, parseAmount, type Expense } from "./money";
 
 export type Draft = Pick<Expense, "kind" | "title" | "cents" | "paidBy" | "splitBetween" | "date"> & { currency: string };
 type Group = Pick<Trip, "currency" | "startDate" | "endDate" | "memberIds" | "members">;
@@ -12,8 +12,13 @@ const pesos = new Set(["ARS", "UYU", "CLP", "COP", "MXN"]);
 const coins: [string, string][] = [
   ["UYU", "uyu|pesos? uruguayos?"], ["CLP", "clp|pesos? chilenos?"], ["COP", "cop|pesos? colombianos?"], ["MXN", "mxn|pesos? mexicanos?"],
   ["ARS", "ars|pesos? argentinos?"], ["USD", "usd|u\\$s|us\\$|u\\$d|dolar(?:es)?|dollars?"], ["BRL", "brl|r\\$|real(?:es)?|reais"], ["EUR", "eur|euros?|€"],
-  ["PYG", "pyg|guarani(?:es)?"], ["BOB", "bob|bolivianos?"], ["PEN", "pen|soles"], ["GBP", "gbp|libras?|£"], ["$", "pesos?|\\$"],
+  ["PYG", "pyg|guarani(?:es)?"], ["BOB", "bob|bolivianos?"], ["PEN", "pen|soles"], ["GBP", "gbp|libras?|£"], ["JPY", "yen(?:es)?"], ["CHF", "francos?"], ["TRY", "liras?"], ["CNY", "yuan(?:es)?"],
 ];
+// Las demás, por su código. TRY y CUP no: en inglés son palabras comunes.
+for (const [code] of currencies) if (!["TRY", "CUP"].includes(code) && !coins.some(([c, w]) => c === code && w.startsWith(code.toLowerCase()))) coins.push([code, code.toLowerCase()]);
+coins.push(["$", "pesos?|\\$"]);
+/** Países que escriben "$" para su propio dólar. */
+const dollars = new Set(["USD", "CAD", "AUD", "NZD", "SGD", "HKD"]);
 const coin = coins.map(([, words]) => words).join("|");
 const number = "\\d[\\d.,]*\\d|\\d";
 /** Monto con su moneda delante o detrás: "20 usd", "US$ 20", "15 mil pesos", "3000". */
@@ -83,7 +88,7 @@ export function readMessage(message: string, trip: Group, me: string, now: strin
   const amount = amounts.sort((a, b) => Number(!!b.sign) - Number(!!a.sign) || b.cents - a.cents)[0];
   if (!amount) return { missing: "monto" };
   const code = amount.sign ? coins.find(([, words]) => new RegExp(`^(?:${words})$`).test(amount.sign!))![0] : trip.currency;
-  const currency = code !== "$" ? code : pesos.has(trip.currency) ? trip.currency : "ARS";
+  const currency = code !== "$" ? code : pesos.has(trip.currency) || (amount.sign === "$" && dollars.has(trip.currency)) ? trip.currency : "ARS";
   cut(amount.at, amount.length);
 
   const { payer, others } = people(trip, me);

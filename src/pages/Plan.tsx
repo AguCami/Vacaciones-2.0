@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { CalendarDays, Copy, ExternalLink, MapPin, Navigation, Plus, Sparkles } from "lucide-react";
+import { CalendarDays, Copy, ExternalLink, FileText, MapPin, Navigation, Plus, Sparkles } from "lucide-react";
+import { BookingSheet } from "../components/BookingSheet";
 import { IdeasSheet } from "../components/IdeasSheet";
 import { PlanSheet } from "../components/PlanForm";
 import { Choice, Empty } from "../components/ui";
@@ -17,8 +18,12 @@ export default function Plan() {
   const [view, setView] = useState<"todo" | "reservas">("todo");
   const [editing, setEditing] = useState<PlanItem | "nuevo" | null>(null);
   const [ideas, setIdeas] = useState(false);
-  const askIdeas = openDays(trip).length > 0 && (
-    <button type="button" className="btn" onClick={() => setIdeas(true)}><Sparkles size={20} aria-hidden />{t(" Pedir ideas a Gemini")}</button>
+  const [booking, setBooking] = useState(false);
+  const helpers = (
+    <div className="actions actions-stack">
+      <button type="button" className="btn" onClick={() => setBooking(true)}><FileText size={20} aria-hidden />{t(" Cargar una reserva")}</button>
+      {openDays(trip).length > 0 && <button type="button" className="btn" onClick={() => setIdeas(true)}><Sparkles size={20} aria-hidden />{t(" Pedir ideas a Gemini")}</button>}
+    </div>
   );
   const shown = view === "todo" ? plan : plan.filter(isBooking);
   const days = groupByDate(shown);
@@ -29,7 +34,7 @@ export default function Plan() {
         <Choice label={t("Qué mostrar")} value={view} onChange={setView} options={[{ value: "todo", label: t("Todo") }, { value: "reservas", label: t("Reservas") }]} />
       )}
       {plan.length === 0 && (
-        <Empty icon={<CalendarDays size={32} />} title={t("Armen el plan")} text={t("Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa.")}>{askIdeas}</Empty>
+        <Empty icon={<CalendarDays size={32} />} title={t("Armen el plan")} text={t("Vuelos, alojamientos, comidas y paseos, ordenados por día. Lo que tenga ubicación aparece también en el mapa.")}>{helpers}</Empty>
       )}
       {plan.length > 0 && shown.length === 0 && <p className="muted">{t("Todavía no hay reservas cargadas.")}</p>}
 
@@ -42,10 +47,11 @@ export default function Plan() {
         </section>
       ))}
 
-      {plan.length > 0 && view === "todo" && askIdeas}
+      {plan.length > 0 && helpers}
 
       <button type="button" className="fab" onClick={() => setEditing("nuevo")}><Plus size={22} aria-hidden />{t(" Agregar")}</button>
-      {editing && <PlanSheet item={editing === "nuevo" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <PlanSheet item={editing === "nuevo" ? undefined : editing} onClose={() => setEditing(null)} onImport={editing === "nuevo" ? () => { setEditing(null); setBooking(true); } : undefined} />}
+      {booking && <BookingSheet onClose={() => setBooking(false)} />}
       {ideas && <IdeasSheet onClose={() => setIdeas(false)} />}
     </main>
   );

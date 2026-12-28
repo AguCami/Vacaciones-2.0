@@ -1,3 +1,4 @@
+import { brandOf } from "./brands";
 import type { Place } from "./data";
 import { distance, getJson, polite, type Point } from "./geo";
 import { lang, t } from "./i18n";
@@ -47,10 +48,26 @@ export function headsWest(road: Road, now: number): boolean {
   return pointAt(road, from + ahead).lon < pointAt(road, from).lon;
 }
 
-/* Estaciones y lugares para comer sobre el camino */
+const seen = new Map<string, string>();
+/** Por qué países pasa la ruta: se pregunta en cinco puntos. */
+export async function countriesOn(road: Road, signal: AbortSignal): Promise<string[]> {
+  const out: string[] = [];
+  for (const part of [0, 0.25, 0.5, 0.75, 1]) {
+    const p = pointAt(road, roadLength(road) * part);
+    const at = `lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}`;
+    if (!seen.has(at)) {
+      const r = await polite(() => getJson(`https://nominatim.openstreetmap.org/reverse?${at}&zoom=3&format=jsonv2`, signal), signal);
+      seen.set(at, r.address?.country_code ?? "");
+    }
+    out.push(seen.get(at)!);
+  }
+  return [...new Set(out.filter(Boolean))];
+}
 
-export type Need = "fuel" | "restaurant";
-export interface Spot { place: Place; km: number; brand: string; named: boolean }
+/* Estaciones, cargadores y lugares para comer sobre el camino */
+
+export type Need = "fuel" | "gnc" | "charging_station" | "restaurant";
+export interface Spot { place: Place; km: number; brand: string; named: boolean; /** El mapa dice que vende GNC. */ gnc?: boolean }
 export interface Service extends Spot {
   /** Kilómetros desde la carga anterior. */
   gap: number;
@@ -64,19 +81,13 @@ const ON_ROAD = 400;
 const NEAR_STOP = 10;
 const FULL = 40;
 
-/** Las que se pueden pedir. */
-export const BRANDS = ["YPF", "Shell", "Axion", "Puma", "Gulf", "Petrobras", "Ipiranga"];
-// Conocidas pero chicas o regionales: alcanzan para confiar, no para llenar la pantalla de opciones.
-const OTHERS = ["SIM", "Voy", "Dapsa", "Refinor", "ALE", "Buffon", "Charrua", "Graal", "Rodoil"];
-const patterns = [...BRANDS, ...OTHERS].map((b) => [b, new RegExp(`(^|[^\\p{L}])${b}([^\\p{L}]|$)`, "iu")] as const);
-export const brandOf = (...tags: (string | undefined)[]) => patterns.find(([, re]) => tags.some((t) => t && re.test(t)))?.[0] ?? "";
-
 const same = (a: Spot, b: Spot) => a.place.lat === b.place.lat && a.place.lon === b.place.lon;
 export function joinSpots(a: Spot[], b: Spot[]): Spot[] {
   return [...a, ...b.filter((x) => !a.some((y) => same(x, y)))].sort((x, y) => y.km - x.km);
 }
-/** 2: la marca pedida (o cualquiera conocida, si no pidieron). 1: conocida o con nombre. 0: el resto. */
+/** 2: la marca pedida (o cualquiera conocida, si no pidieron). 1: conocida o con nombre. 0: el resto. Con GNC, primero las que lo venden. */
 function rank(s: Spot, need: Need, brands: string[]): number {
+  if (need === "gnc") return s.gnc ? 2 : s.brand ? 1 : 0;
   if (need !== "fuel") return s.named ? 2 : 0;
   if (!s.brand) return 0;
   return !brands.length || brands.includes(s.brand) ? 2 : 1;
@@ -154,7 +165,7 @@ async function spots(road: Road, need: Need, lo: number, hi: number, signal: Abo
   const lats = [...part.map((p) => p[0]), ...ends.map((p) => p.lat)], lons = [...part.map((p) => p[1]), ...ends.map((p) => p.lon)];
   const edge = 0.005;
   const params = new URLSearchParams({
-    amenity: need, format: "jsonv2", addressdetails: "1", extratags: "1", limit: String(FULL), bounded: "1", "accept-language": lang,
+    amenity: need === "gnc" ? "fuel" : need, format: "jsonv2", addressdetails: "1", extratags: "1", limit: String(FULL), bounded: "1", "accept-language": lang,
     viewbox: [Math.min(...lons) - edge, Math.max(...lats) + edge, Math.max(...lons) + edge, Math.min(...lats) - edge].map((n) => n.toFixed(4)).join(","),
   });
   const url = `https://nominatim.openstreetmap.org/search?${params}`;
@@ -173,11 +184,12 @@ async function spots(road: Road, need: Need, lo: number, hi: number, signal: Abo
     .map((r) => {
       const a = r.address ?? {};
       const town = (a.city ?? a.town ?? a.village ?? a.municipality ?? a.county ?? "").replace(/^Munic[ií]pio de(l)? /i, "");
-      const brand = need === "fuel" ? brandOf(r.name, r.extratags?.brand) : "";
-      const own = r.name || (need === "fuel" ? t("Estación de servicio") : t("Restaurante"));
-      const title = brand && !brandOf(r.name) ? (r.name ? `${brand} (${r.name})` : brand) : own;
+      const station = need === "fuel" || need === "gnc";
+      const brand = station ? brandOf(r.name, r.extratags?.brand) : "";
+      const own = r.name || (station ? t("Estación de servicio") : need === "charging_station" ? t("Cargador") : t("Restaurante"));
+      const title = brand && !brandOf(r.name) && r.name !== brand ? (r.name ? `${brand} (${r.name})` : brand) : own;
       const place = { name: [title, town].filter(Boolean).join(", ").slice(0, 120), lat: Number(r.lat), lon: Number(r.lon) };
-      return { place, brand, named: !!(r.name || brand), ...along(road, place, lo, hi) };
+      return { place, brand, named: !!(r.name || brand), gnc: r.extratags?.["fuel:cng"] === "yes", ...along(road, place, lo, hi) };
     })
     .filter((s) => s.off <= ON_ROAD)
     .map(({ off: _, ...s }) => s)

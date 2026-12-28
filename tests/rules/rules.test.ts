@@ -151,6 +151,24 @@ describe("contenido", () => {
   });
 });
 
+describe("vehículo", () => {
+  const car = { kind: "4x4", color: "azul", name: "Jeep Renegade", fuel: "nafta", every: 350 };
+  const save = (u: string, data: unknown) => updateDoc(doc(db(u), "trips/t"), { car: data });
+  it("lo elige el dueño, también con la ruta completa", async () => {
+    await assertSucceeds(join("beto", CODE));
+    await assertFails(save("beto", car));
+    await assertSucceeds(save("ana", car));
+    const p = { name: "Jesús María", lat: -30.98, lon: -64.09 };
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { route: { from: p, to: p, via: Array(8).fill(p) } }));
+    await assertSucceeds(save("ana", { ...car, fuel: "electrico" }));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { car, route: { from: p, to: p, via: Array(8).fill({ ...p, name: "Otra" }) } }));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t"), { name: "Otro" }));
+    await assertSucceeds(join("caro", CODE));
+  });
+  it.each([{ kind: "<b>" }, { color: "#fff" }, { fuel: "agua" }, { every: 10 }, { every: "350" }, { name: "x".repeat(41) }, { extra: 1 }])("rechaza datos inválidos %#", (o) =>
+    assertFails(save("ana", { ...car, ...o })));
+});
+
 describe("fotos de perfil", () => {
   const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
   const put = (as: string, uid: string, data: object) => setDoc(doc(db(as), "people", uid), data);

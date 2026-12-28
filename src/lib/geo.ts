@@ -1,5 +1,5 @@
 import type { PlanItem } from "./data";
-import { lang, locale, t } from "./i18n";
+import { lang, locale, region, t } from "./i18n";
 
 export interface Point { lat: number; lon: number }
 export interface Found extends Point { name: string; detail: string }
@@ -17,7 +17,8 @@ const join = (...parts: (string | undefined)[]) => [...new Set(parts.filter(Bool
 interface City extends Point { name: string; region: string; country: string; score: number }
 
 const plain = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const nearby = new Set(["AR", "BR", "UY", "CL", "PY", "BO"]);
+const cone = ["AR", "BR", "UY", "CL", "PY", "BO"];
+const nearby = new Set(cone.includes(region) ? cone : [region]);
 
 async function cities(q: string, signal: AbortSignal): Promise<City[]> {
   const params = new URLSearchParams({ name: q, count: "10", language: lang });

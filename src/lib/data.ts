@@ -4,6 +4,7 @@ import {
   type DocumentReference, updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import type { Car } from "./car";
 import type { Session } from "./auth";
 import type { Expense } from "./money";
 import { t } from "./i18n";
@@ -25,6 +26,7 @@ export interface Trip {
   inviteCode: string;
   /** Cómo llegar. Lo define quien creó el viaje. */
   route?: Route | null;
+  car?: Car | null;
 }
 /** `via`: paradas del camino, en orden. */
 export interface Route { from: Place; to: Place; via?: Place[] }
@@ -134,6 +136,8 @@ export async function updateTrip(trip: Trip, input: TripInput, expenses: Expense
 }
 
 export const setRoute = (trip: Trip, route: Route | null) => updateDoc(doc(db, "trips", trip.id), { route });
+
+export const setCar = (trip: Trip, car: Car) => updateDoc(doc(db, "trips", trip.id), { car });
 
 /** Anula el link anterior. Si se indica una persona, además la saca del viaje. */
 export function renewInvite(trip: Trip, remove?: string) {

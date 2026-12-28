@@ -1,4 +1,4 @@
-import { locale, t } from "./i18n";
+import { locale, region, t } from "./i18n";
 
 export interface Expense {
   id: string;
@@ -14,10 +14,24 @@ export interface Expense {
 }
 type Split = Pick<Expense, "cents" | "paidBy" | "splitBetween">;
 
-export const currencies = [
+const main = [
   ["ARS", t("Peso argentino")], ["USD", t("Dólar")], ["BRL", t("Real")], ["EUR", t("Euro")], ["UYU", t("Peso uruguayo")], ["CLP", t("Peso chileno")],
   ["PYG", t("Guaraní")], ["BOB", t("Boliviano")], ["PEN", t("Sol")], ["COP", t("Peso colombiano")], ["MXN", t("Peso mexicano")], ["GBP", t("Libra")],
 ] as const;
+const names = new Intl.DisplayNames(locale, { type: "currency" });
+/** El resto, con el nombre que les da el teléfono. */
+const others = ["AED", "AUD", "CAD", "CHF", "CNY", "CRC", "CUP", "CZK", "DKK", "DOP", "EGP", "GTQ", "HKD", "HNL", "HUF", "IDR", "ILS", "INR", "ISK", "JPY", "KRW",
+  "MAD", "MYR", "NIO", "NOK", "NZD", "PAB", "PHP", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "TWD", "VES", "VND", "ZAR"]
+  .map((code) => { const n = names.of(code) ?? code; return [code, n[0].toUpperCase() + n.slice(1)] as const; })
+  .sort((a, b) => a[1].localeCompare(b[1], locale));
+export const currencies: readonly (readonly [string, string])[] = [...main, ...others];
+
+const homes: Record<string, string> = {
+  AR: "ARS", BR: "BRL", UY: "UYU", CL: "CLP", PY: "PYG", BO: "BOB", PE: "PEN", CO: "COP", MX: "MXN", GB: "GBP", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF", JP: "JPY",
+  CR: "CRC", DO: "DOP", GT: "GTQ", ES: "EUR", PT: "EUR", FR: "EUR", IT: "EUR", DE: "EUR", IE: "EUR", NL: "EUR", BE: "EUR", AT: "EUR",
+};
+/** La que se propone al crear un viaje, según el país del teléfono. */
+export const homeCurrency = homes[region] ?? "USD";
 export const currencyName = (code: string) => currencies.find(([c]) => c === code)?.[1] ?? code;
 
 /** Interpreta "12.500,50", "12,500.50", "12500" o "12,5" y devuelve centavos. */
@@ -93,7 +107,7 @@ export function settle(bal: Record<string, number>): Transfer[] {
 }
 
 /** Su símbolo corto es "$", como el del peso argentino: van con "US$", "UYU"… para no confundirlas. */
-const sharesSign = new Set(["USD", "UYU", "CLP", "COP", "MXN"]);
+const sharesSign = new Set(["USD", "UYU", "CLP", "COP", "MXN", "CAD", "AUD", "NZD", "HKD", "SGD", "TWD", "DOP", "CUP", "NIO", "CNY", "NOK", "DKK", "ISK", "EGP"]);
 
 export function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat(locale, {

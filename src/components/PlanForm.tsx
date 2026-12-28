@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { addDoc, collection, deleteDoc, doc, setDoc } from "firebase/firestore";
+import { Sparkles } from "lucide-react";
 import { db } from "../firebase";
 import { searchPlaces } from "../lib/geo";
 import type { PlanItem } from "../lib/data";
@@ -11,15 +12,15 @@ import { Choice, DeleteButton, Field, Sheet, useCloseSheet } from "./ui";
 import { t } from "../lib/i18n";
 
 /** `item` es la parada a editar; sin ella se agrega una nueva, en `date` si se indica. */
-export function PlanSheet({ item, date, onClose }: { item?: PlanItem; date?: string; onClose: () => void }) {
+export function PlanSheet({ item, date, onClose, onImport }: { item?: PlanItem; date?: string; onClose: () => void; onImport?: () => void }) {
   return (
     <Sheet title={item ? t("Editar") : t("Agregar al plan")} onClose={onClose}>
-      <PlanForm item={item} date={date} />
+      <PlanForm item={item} date={date} onImport={onImport} />
     </Sheet>
   );
 }
 
-function PlanForm({ item, date }: { item?: PlanItem; date?: string }) {
+function PlanForm({ item, date, onImport }: { item?: PlanItem; date?: string; onImport?: () => void }) {
   const { trip, me } = useTripData();
   const close = useCloseSheet();
   const [form, setForm] = useState<Omit<PlanItem, "id">>(() => {
@@ -48,6 +49,7 @@ function PlanForm({ item, date }: { item?: PlanItem; date?: string }) {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
+        {onImport && <button type="button" className="btn" onClick={onImport}><Sparkles size={20} aria-hidden />{t(" Completar desde una reserva")}</button>}
         <Choice
           label={t("Tipo")} value={form.kind} onChange={(k) => set({ kind: k })}
           options={kindOrder.map((k) => { const { label, Icon } = kinds[k]; return { value: k, label, icon: <Icon size={18} aria-hidden /> }; })}

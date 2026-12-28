@@ -440,6 +440,22 @@ section > .settings-end { margin-top: 10px; }
 .people-btn { grid-auto-flow: column; gap: 8px; color: var(--muted); }
 button.member { width: 100%; }
 .member > svg { color: var(--muted); }
+.car-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.car-kind { position: relative; }
+.car-kind input { position: absolute; opacity: 0; inset: 0; }
+.car-kind span { display: grid; justify-items: center; gap: 6px; padding: 12px 6px 8px; border-radius: 18px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--raised-edge); font-size: 0.875rem; font-weight: 600; }
+.car-kind input:checked + span { box-shadow: inset 0 0 0 2.5px var(--action-text); background: var(--tint); }
+.car-kind input:focus-visible + span, .swatch input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.car-kind img, .car-row img { width: 68px; height: 31px; object-fit: contain; filter: drop-shadow(0 0 1px #fff); }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.swatch { position: relative; display: grid; place-items: center; width: 44px; height: 44px; }
+.swatch input { position: absolute; opacity: 0; inset: 0; }
+.swatch span { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25), 0 0 0 1px var(--raised-edge); }
+.swatch input:checked + span { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--action-text); }
+.car-row span { display: grid; }
+.car-row small { color: var(--muted); font-weight: 400; }
+.car-row { padding: 8px 0; }
+.car-row img { margin-left: auto; }
 .ideas-note { font-size: 0.875rem; }
 
 .version { text-align: center; font-size: 0.875rem; font-weight: 600; }
@@ -492,8 +508,8 @@ button.member { width: 100%; }
 }
 .pin-on span { background: #f4a261; border-color: #0f2e4a; color: #0f2e4a; transform: scale(1.2); }
 /* Leaflet fuerza el tamaño original de las imágenes. */
-.leaflet-container .jeep img { display: block; width: 68px !important; height: 31px !important; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); }
-.leaflet-container .jeep-west img { transform: scaleX(-1); }
+.leaflet-container .car img { display: block; width: 68px !important; height: 31px !important; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); }
+.leaflet-container .car-west img { transform: scaleX(-1); }
 .map-btn[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
 .me-dot { border: 3px solid #fff; border-radius: 50%; background: #1d5fe0; box-shadow: 0 0 0 6px rgb(29 95 224 / 0.25); }
 .route-line { stroke: var(--route); }

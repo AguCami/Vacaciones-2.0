@@ -12,7 +12,7 @@ const TILES = import.meta.env.VITE_TILE_URL || "https://tile.openstreetmap.org/{
 const ATTRIBUTION =
   import.meta.env.VITE_TILE_ATTRIBUTION || '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
 
-const WORLD = { lat: -15, lon: -60, zoom: 3 };
+const WORLD = { lat: 10, lon: -30, zoom: 2 };
 
 /** Crea el mapa una sola vez y lo destruye al salir. */
 export function useLeaflet(start: Point | null, zoom: number, onReady?: (map: L.Map) => (() => void) | void) {
@@ -48,8 +48,8 @@ export function useLeaflet(start: Point | null, zoom: number, onReady?: (map: L.
 /** El auto del viaje. `follow` lo mantiene a la vista mientras avanza. */
 export interface Car extends Point { west: boolean; follow: boolean }
 
-export default function LeafletMap({ pins, lines, selected, onSelect, me, center, credit, car }: {
-  pins: Pin[]; lines: Line[]; selected: string | null; onSelect: (id: string) => void; me: Point | null; center: Point | null; credit?: string; car?: Car | null;
+export default function LeafletMap({ pins, lines, selected, onSelect, me, center, credit, car, carImage, carName }: {
+  pins: Pin[]; lines: Line[]; selected: string | null; onSelect: (id: string) => void; me: Point | null; center: Point | null; credit?: string; car?: Car | null; carImage?: string; carName?: string;
 }) {
   const { box, map } = useLeaflet(center, 12);
   const select = useRef(onSelect);
@@ -104,27 +104,29 @@ export default function LeafletMap({ pins, lines, selected, onSelect, me, center
     return () => { dot.remove(); };
   }, [me, map]);
 
-  const jeep = useRef<L.Marker>(null);
+  const carPin = useRef<L.Marker>(null);
   const shown = !!car;
   useEffect(() => {
     if (!shown) return;
+    // Como elemento y no como texto: así nada del viaje se interpreta como HTML.
+    const image = Object.assign(new Image(68, 31), { src: carImage ?? "", alt: "" });
     const m = L.marker([0, 0], {
-      icon: L.divIcon({ className: "jeep", html: '<img src="/jeep.webp" alt="" width="68" height="31">', iconSize: [68, 31], iconAnchor: [34, 30] }),
-      title: t("Nuestro auto"), alt: t("Nuestro auto"), interactive: false, keyboard: false, zIndexOffset: 2000,
+      icon: L.divIcon({ className: "car", html: image, iconSize: [68, 31], iconAnchor: [34, 30] }),
+      title: carName, alt: carName, interactive: false, keyboard: false, zIndexOffset: 2000,
     });
-    jeep.current = m;
-    return () => { m.remove(); jeep.current = null; };
-  }, [shown]);
+    carPin.current = m;
+    return () => { m.remove(); carPin.current = null; };
+  }, [shown, carImage, carName]);
   useEffect(() => {
-    if (!car || !jeep.current) return;
+    if (!car || !carPin.current) return;
     const m = map.current!;
-    jeep.current.setLatLng([car.lat, car.lon]);
-    if (!m.hasLayer(jeep.current)) jeep.current.addTo(m);
-    jeep.current.getElement()!.classList.toggle("jeep-west", car.west);
+    carPin.current.setLatLng([car.lat, car.lon]);
+    if (!m.hasLayer(carPin.current)) carPin.current.addTo(m);
+    carPin.current.getElement()!.classList.toggle("car-west", car.west);
     if (!car.follow) return;
     if (m.getZoom() < 11) m.setView([car.lat, car.lon], 13);
     else if (!m.getBounds().pad(-0.25).contains([car.lat, car.lon])) m.panTo([car.lat, car.lon]);
-  }, [car, map]);
+  }, [car, map, carImage, carName]);
 
   useEffect(() => {
     if (!credit) return;

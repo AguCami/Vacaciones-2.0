@@ -10,6 +10,7 @@ import { shortDay, today } from "../lib/dates";
 import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
 import { MAX_VIA, type Place, type PlanItem } from "../lib/data";
 import { dayNumber, kinds } from "../lib/plan";
+import { carImage, carOf } from "../lib/car";
 import { along, headsWest, measure, pointAt, roadLength, type Road } from "../lib/road";
 import { toast } from "../lib/toast";
 import { useTripData } from "./TripLayout";
@@ -20,6 +21,7 @@ const ROUTE_CREDIT = 'Rutas: <a href="https://routing.openstreetmap.de/about.htm
 export default function MapPage() {
   const { me: user, trip, plan } = useTripData();
   const owner = trip.ownerId === user.uid;
+  const vehicle = carOf(trip);
   const stops = useMemo(() => plan.filter(hasPlace), [plan]);
   const days = [...new Set(stops.map((s) => s.date))];
   const [chosen, setChosen] = useState(() => (trip.route && today() <= trip.startDate ? "ida" : days.includes(today()) ? today() : (days[0] ?? "todo")));
@@ -88,7 +90,7 @@ export default function MapPage() {
 
       <div className="map-area">
         <LeafletMap
-          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} car={drive.car} credit={pins.length > 1 ? ROUTE_CREDIT : undefined}
+          pins={pins} lines={lines} selected={selected} onSelect={setSelected} me={me} car={drive.car} carImage={carImage(vehicle)} carName={vehicle.name || t("Nuestro vehículo")} credit={pins.length > 1 ? ROUTE_CREDIT : undefined}
           center={trip.place.lat != null && trip.place.lon != null ? { lat: trip.place.lat, lon: trip.place.lon } : null}
         />
         <div className="map-tools">
@@ -262,7 +264,7 @@ function useDrive(road: Road | null) {
     follow: () => {
       if (live) return setLive(false);
       if (!navigator.geolocation) return toast(t("Este navegador no permite ver tu ubicación."));
-      toast(t("El auto sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono."));
+      toast(t("El vehículo sigue tu ubicación. Dejá la app abierta; solo se ve en este teléfono."));
       setLive(true);
     },
   };

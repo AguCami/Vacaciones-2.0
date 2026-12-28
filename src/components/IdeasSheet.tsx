@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
-import { collection, doc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, setDoc } from "firebase/firestore";
 import { MapPin, Sparkles } from "lucide-react";
 import { db } from "../firebase";
-import type { PlanItem, Trip } from "../lib/data";
+import type { PlanItem } from "../lib/data";
 import { longDay } from "../lib/dates";
-import { distance, searchPlaces } from "../lib/geo";
 import { explain } from "../lib/gemini";
 import { ideasPrompt, openDays, suggest, type Idea } from "../lib/ideas";
+import { locate } from "../lib/locate";
 import { dayNumber, kinds } from "../lib/plan";
 import { save, toast } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
@@ -117,19 +117,4 @@ function Ideas() {
       </div>
     </form>
   );
-}
-
-/** Busca las ubicaciones de a una por segundo, como pide el servidor de mapas. */
-async function locate(items: { ref: ReturnType<typeof doc>; search: string }[], trip: Trip) {
-  const near = trip.place.lat != null && trip.place.lon != null ? { lat: trip.place.lat, lon: trip.place.lon } : null;
-  for (const { ref, search } of items) {
-    try {
-      const [found] = await searchPlaces(search, near, new AbortController().signal);
-      // Lejos del destino es otro lugar con el mismo nombre: mejor sin ubicar que mal ubicado.
-      if (found && (!near || distance(found, near) < 200e3)) await updateDoc(ref, { lat: found.lat, lon: found.lon });
-    } catch (error) {
-      console.warn("Idea sin ubicar", error);
-    }
-    await new Promise((r) => setTimeout(r, 1100));
-  }
 }

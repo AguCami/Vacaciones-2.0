@@ -1,4 +1,7 @@
-import { along, brandOf, headsWest, measure, mergeStops, moreSpots, pointAt, servicesAlong, swapService } from "../../src/lib/road";
+import { bookingPrompt, cleanBookings, hidePrivate } from "../../src/lib/booking";
+import { brandOf, brandsIn } from "../../src/lib/brands";
+import { carImage } from "../../src/lib/car";
+import { along, headsWest, measure, mergeStops, moreSpots, pointAt, servicesAlong, swapService } from "../../src/lib/road";
 import pt from "../../src/lang/pt";
 import en from "../../src/lang/en";
 import type { Place } from "../../src/lib/data";
@@ -367,4 +370,51 @@ describe("destino", () => {
     expect(await search("Cañuelas")).toEqual(["Cañuelas, Argentina"]);
   });
   it("sin resultados", async () => expect(await search("zzzz")).toEqual([]));
+});
+
+describe("cualquier auto y destino", () => {
+  it("ofrece las marcas de los países de la ruta", () => {
+    expect(brandsIn(["ar", "br"])).toEqual(expect.arrayContaining(["YPF", "Ipiranga"]));
+    expect(brandsIn(["es", "fr"])).toEqual(expect.arrayContaining(["Repsol", "TotalEnergies"]));
+    expect(brandsIn(["ar"])).not.toContain("Petrobras");
+    expect(brandsIn(["is"])).toContain("Shell");
+  });
+  it("reconoce marcas de otros países, y las que el mapa trae anotadas", () => {
+    expect(brandOf("Estación Repsol Lugo")).toBe("Repsol");
+    expect(brandOf("YPFB El Alto")).toBe("YPFB");
+    expect(brandOf("Hraunbær", "Orkan")).toBe("Orkan");
+  });
+  it("el dibujo no usa nada escrito por la gente", () => {
+    const odd = carImage({ kind: '"><img src=x>', color: '"onload=' });
+    expect(odd).toBe(carImage({ kind: "auto", color: "azul" }));
+    expect(carImage({ kind: "moto", color: "rojo" })).not.toBe(carImage({ kind: "moto", color: "verde" }));
+  });
+  it("entiende monedas de cualquier destino", () => {
+    const at = (currency: string) => ({ currency, startDate: "2027-01-10", endDate: "2027-01-20", memberIds: ["ana"], members: { ana: { name: "Ana" } } });
+    const read = (text: string, main: string) => readMessage(text, at(main), "ana", "2027-01-12");
+    expect(read("3000 yenes ramen", "ARS")).toMatchObject({ currency: "JPY", cents: 300000, title: "Ramen" });
+    expect(read("40 chf tren", "EUR")).toMatchObject({ currency: "CHF", title: "Tren" });
+    expect(read("$20 food", "USD")).toMatchObject({ currency: "USD", cents: 2000 });
+    expect(read("$20 comida", "BRL")).toMatchObject({ currency: "ARS" });
+    expect(read("2 cup cakes 15", "USD")).toMatchObject({ currency: "USD", cents: 1500 });
+  });
+});
+
+describe("reservas", () => {
+  it("tapa mails y tarjetas, no códigos ni fechas", () => {
+    const out = hidePrivate("ana@mail.com pagó con 4111 1111 1111 1111. Código HMABCD1234, 16/01/2027 al 31/01/2027, reserva 3849201847");
+    expect(out).not.toMatch(/ana@|4111/);
+    expect(out).toContain("HMABCD1234");
+    expect(out).toContain("16/01/2027 al 31/01/2027");
+    expect(out).toContain("3849201847");
+    expect(bookingPrompt("ana@mail.com", { startDate: "2027-01-16", endDate: "2027-01-31" }, false)).not.toContain("ana@");
+  });
+  it("se queda solo con lo que se puede guardar", () => {
+    const source = "Reserva https://www.airbnb.com/trips/1";
+    const base = { kind: "alojamiento", title: "Casa", date: "2027-01-16", time: "15:00", place: "Rua A", search: "Rua A, Brasil", code: "HM1", link: "https://www.airbnb.com/trips/1", notes: "x" };
+    expect(cleanBookings([base], source)[0]).toEqual(base);
+    expect(cleanBookings([{ ...base, link: "https://malo.example/x", time: "25:00", kind: "otro" }], source)[0]).toMatchObject({ link: "", time: "", kind: "actividad" });
+    expect(cleanBookings([{ ...base, date: "2027-02-31" }, { ...base, title: "" }, null, 3], source)).toEqual([]);
+    expect(cleanBookings({}, source)).toEqual([]);
+  });
 });

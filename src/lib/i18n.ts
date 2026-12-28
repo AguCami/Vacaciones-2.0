@@ -14,6 +14,9 @@ function saved(): Lang {
 export const lang = saved();
 export const locale = locales[lang];
 
+/** El país configurado en el teléfono: solo para proponer opciones más cercanas. */
+export const region = (typeof document === "undefined" ? "" : new Intl.Locale(navigator.language || "es").region) || "AR";
+
 /** Para pedirle a Gemini que conteste en el idioma elegido. */
 export const answerIn = { es: "español rioplatense", pt: "portugués de Brasil", en: "inglés" }[lang];
 

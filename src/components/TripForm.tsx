@@ -2,14 +2,14 @@ import { useState, type FormEvent } from "react";
 import type { TripInput } from "../lib/data";
 import { today } from "../lib/dates";
 import { searchCities } from "../lib/geo";
-import { currencies } from "../lib/money";
+import { currencies, homeCurrency } from "../lib/money";
 import { PlaceField } from "./PlaceField";
 import { Field } from "./ui";
 import { t } from "../lib/i18n";
 
 export function TripForm({ initial, action, onSave }: { initial?: TripInput; action: string; onSave: (t: TripInput) => Promise<void> }) {
   const [form, setForm] = useState<TripInput>(
-    initial ?? { name: "", place: { name: "", lat: null, lon: null }, startDate: "", endDate: "", currency: "ARS" },
+    initial ?? { name: "", place: { name: "", lat: null, lon: null }, startDate: "", endDate: "", currency: homeCurrency },
   );
   const [busy, setBusy] = useState(false);
   const set = (part: Partial<TripInput>) => setForm((f) => ({ ...f, ...part }));

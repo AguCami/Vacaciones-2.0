@@ -53,7 +53,7 @@ function TrekForm() {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
-        <PlaceField label={t("Salen de")} placeholder={t("Jesús María, Argentina")} value={from} onChange={(p) => { setFrom(p); setError(false); }} search={searchCities} live required />
+        <PlaceField label={t("Salen de")} placeholder={t("Ciudad o dirección")} value={from} onChange={(p) => { setFrom(p); setError(false); }} search={searchCities} live required />
         <PlaceField label={t("Llegan a")} placeholder={t("Ciudad o dirección")} value={to} onChange={(p) => { setTo(p); setError(false); }} search={searchPlaces} pickFrom={near} required />
         {trip.route && <button type="button" className="link-btn" onClick={() => { save(setRoute(trip, null)); close(); }}>{t("Quitar la ruta")}</button>}
         <p className="muted">{t("La ve todo el grupo. Solo vos, que creaste el viaje, podés cambiarla.")}</p>
@@ -97,7 +97,7 @@ function ViaForm({ index }: { index?: number }) {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
-        <PlaceField label={t("Dónde paran")} placeholder={t("Uruguaiana, Brasil")} value={stop} onChange={(p) => { setStop(p); setError(false); }} search={searchPlaces} pickFrom={middle} required />
+        <PlaceField label={t("Dónde paran")} placeholder={t("Ciudad o dirección")} value={stop} onChange={(p) => { setStop(p); setError(false); }} search={searchPlaces} pickFrom={middle} required />
         {index == null
           ? <p className="muted">{t("La ubicamos en el orden que menos desvía, y después podés moverla. Hasta {0} paradas.", MAX_VIA)}</p>
           : (

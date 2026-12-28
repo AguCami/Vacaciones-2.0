@@ -42,9 +42,17 @@ service cloud.firestore {
         && located(r.from) && located(r.to) && validStops(r.get('via', [])));
     }
 
+    // En qué viajan: el dibujo del mapa y cada cuánto cargan.
+    function validCar(c) {
+      return c.keys().hasOnly(['kind', 'color', 'name', 'fuel', 'every'])
+        && c.kind is string && c.kind.matches('^[a-z0-9]{2,12}$') && c.color is string && c.color.matches('^[a-z]{2,12}$')
+        && optText(c.name, 40) && c.fuel in ['nafta', 'diesel', 'gnc', 'electrico']
+        && c.every is int && c.every >= 50 && c.every <= 2000;
+    }
+
     function validTrip(d) {
       return d.keys().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'ownerId',
-          'memberIds', 'members', 'inviteCode', 'createdAt', 'route'])
+          'memberIds', 'members', 'inviteCode', 'createdAt', 'route', 'car'])
         && text(d.name, 60)
         && validPlace(d.place)
         && day(d.startDate) && day(d.endDate) && d.startDate <= d.endDate
@@ -71,12 +79,14 @@ service cloud.firestore {
         && after().members.keys().hasOnly([uid()])
         && validMember(after().members[uid()])
         && after().createdAt == request.time
-        && !('route' in after());
+        && !after().keys().hasAny(['route', 'car']);
 
       // El dueño edita los datos, renueva la invitación o saca gente (nunca agrega).
-      allow update: if signedIn() && before().ownerId == uid() && validTrip(after())
-        && changed().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'inviteCode', 'memberIds', 'route'])
+      allow update: if signedIn() && before().ownerId == uid()
+        && (changed().hasOnly(['route', 'car']) || validTrip(after()))
+        && changed().hasOnly(['name', 'place', 'startDate', 'endDate', 'currency', 'inviteCode', 'memberIds', 'route', 'car'])
         && (!changed().hasAny(['route']) || validRoute(after().get('route', null)))
+        && (!changed().hasAny(['car']) || validCar(after().car))
         && before().memberIds.hasAll(after().memberIds)
         && uid() in after().memberIds;
 

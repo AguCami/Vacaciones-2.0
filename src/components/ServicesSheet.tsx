@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Fuel, UtensilsCrossed } from "lucide-react";
+import { Fuel, PlugZap, UtensilsCrossed } from "lucide-react";
 import { MAX_VIA, setRoute, type Route } from "../lib/data";
-import { BRANDS, mergeStops, moreSpots, roadLength, servicesAlong, swapService, type Need, type Road, type Search, type Service, type Spot } from "../lib/road";
+import { countriesOn, mergeStops, moreSpots, roadLength, servicesAlong, swapService, type Need, type Road, type Search, type Service, type Spot } from "../lib/road";
+import { brandsIn } from "../lib/brands";
+import { carOf } from "../lib/car";
 import { save } from "../lib/toast";
 import { useTripData } from "../pages/TripLayout";
 import { Choice, Sheet, useCloseSheet } from "./ui";
@@ -21,8 +23,13 @@ function Services({ road }: { road: Road }) {
   const route = trip.route as Route;
   const via = route.via ?? [];
   const room = MAX_VIA - via.length;
-  const [need, setNeed] = useState<Need>("fuel");
-  const [every, setEvery] = useState("350");
+  const car = carOf(trip);
+  const electric = car.fuel === "electrico";
+  const [what, setWhat] = useState<"carga" | "comer">("carga");
+  const need: Need = what === "comer" ? "restaurant" : electric ? "charging_station" : car.fuel === "gnc" ? "gnc" : "fuel";
+  const [every, setEvery] = useState(String(car.every));
+  const steps = [...new Set([...(car.every < 250 ? [100, 150, 200, 250, 300] : [200, 300, 400, 500, 600]), car.every])].sort((a, b) => a - b).map(String);
+  const [offered, setOffered] = useState<string[]>([]);
   const [found, setFound] = useState<Service[] | null>(null);
   const [brands, setBrands] = useState<string[]>([]);
   // Las que destildaron, por ubicación: la lista cambia al reemplazar una.
@@ -32,6 +39,13 @@ function Services({ road }: { road: Road }) {
   const [error, setError] = useState(false);
   const request = useRef<AbortController>(null);
   useEffect(() => () => request.current?.abort(), []);
+  // Las marcas cambian según los países de la ruta. Si no se pueden averiguar, van las internacionales.
+  useEffect(() => {
+    if (need !== "fuel") return;
+    const control = new AbortController();
+    countriesOn(road, control.signal).catch(() => []).then((c) => { if (!control.signal.aborted) setOffered(brandsIn(c)); });
+    return () => control.abort();
+  }, [need, road]);
 
   const search: Search = { road, need, every: Number(every), brands: need === "fuel" ? brands : [], stops: via };
   function change(set: () => void) {
@@ -83,26 +97,28 @@ function Services({ road }: { road: Road }) {
     close();
   }
   const busy = progress != null;
-  const fuel = need === "fuel";
+  const fuel = need === "fuel" || need === "gnc";
+  const power = what === "carga";
+  const sells = car.fuel === "diesel" ? t("diésel") : car.fuel === "gnc" ? t("GNC") : t("nafta");
   const tail = found?.length ? roadLength(road) - found[found.length - 1].km : 0;
 
   return (
     <>
       <div className="sheet-body form">
-        <Choice label={t("Qué buscan")} value={need} onChange={(n) => change(() => setNeed(n))} options={[
-          { value: "fuel", label: t("Nafta"), icon: <Fuel size={18} aria-hidden /> },
-          { value: "restaurant", label: t("Comer"), icon: <UtensilsCrossed size={18} aria-hidden /> },
+        <Choice label={t("Qué buscan")} value={what} onChange={(n) => change(() => setWhat(n))} options={[
+          { value: "carga", label: electric ? t("Cargadores") : t("Combustible"), icon: electric ? <PlugZap size={18} aria-hidden /> : <Fuel size={18} aria-hidden /> },
+          { value: "comer", label: t("Comer"), icon: <UtensilsCrossed size={18} aria-hidden /> },
         ]} />
         <div className="field">
-          <span className="field-label" aria-hidden>{fuel ? t("Cargar cada") : t("Parar cada")}</span>
-          <Choice label={fuel ? t("Cargar cada") : t("Parar cada")} value={every} onChange={(e) => change(() => setEvery(e))} options={["200", "250", "300", "350", "400"].map((n) => ({ value: n, label: t("{0} km", n) }))} />
+          <span className="field-label" aria-hidden>{power ? t("Cargar cada") : t("Parar cada")}</span>
+          <Choice label={power ? t("Cargar cada") : t("Parar cada")} value={every} onChange={(e) => change(() => setEvery(e))} options={steps.map((n) => ({ value: n, label: t("{0} km", n) }))} />
         </div>
-        {fuel && (
+        {need === "fuel" && offered.length > 0 && (
           <div className="field">
             <span className="field-label" aria-hidden>{t("Marcas preferidas")}</span>
             <fieldset className="chips">
               <legend className="sr-only">{t("Marcas preferidas")}</legend>
-              {BRANDS.map((b) => (
+              {offered.map((b) => (
                 <label key={b} className="chip">
                   <input type="checkbox" checked={brands.includes(b)} onChange={() => change(() => setBrands(brands.includes(b) ? brands.filter((x) => x !== b) : [...brands, b]))} />
                   <span>{b}</span>
@@ -112,10 +128,10 @@ function Services({ road }: { road: Road }) {
             {!found && <span className="field-hint">{t("Podés marcar varias. Si no marcás ninguna, buscamos cualquiera conocida.")}</span>}
           </div>
         )}
-        {!found && <p className="muted">{fuel ? t("Es la distancia máxima entre cargas. Elegí menos de lo que rinde el tanque, para no llegar justo.") : t("Es la distancia máxima entre una parada y la otra.")}</p>}
+        {!found && <p className="muted">{power ? t("Es la distancia máxima entre cargas. Elegí menos de lo que rinde el vehículo, para no llegar justo.") : t("Es la distancia máxima entre una parada y la otra.")}</p>}
         {busy && !found && <p role="status">{t("Buscando sobre la ruta… {0}%", Math.round(progress! * 100))}</p>}
         {error && <p className="error" role="alert">{t("El buscador no respondió. Probá de nuevo en un rato.")}</p>}
-        {found?.length === 0 && <p role="status">{fuel ? t("No encontramos estaciones cargadas en el mapa sobre esta ruta.") : t("No encontramos lugares cargados en el mapa sobre esta ruta.")}</p>}
+        {found?.length === 0 && <p role="status">{electric && power ? t("No encontramos cargadores en el mapa sobre esta ruta.") : fuel ? t("No encontramos estaciones cargadas en el mapa sobre esta ruta.") : t("No encontramos lugares cargados en el mapa sobre esta ruta.")}</p>}
         {!!found?.length && (
           <>
             <div>
@@ -130,8 +146,10 @@ function Services({ road }: { road: Road }) {
                           <strong>{s.place.name}</strong>
                           <small>{t("Km {0} · tramo de {1}", Math.round(s.km).toLocaleString(locale), km(s.gap))}</small>
                           {!isNew(s) && <small className="notes">{t("Ya está en la ruta.")}</small>}
-                          {fuel && !s.brand && <small className="notes">{t("Sin marca conocida: confirmen que venda nafta.")}</small>}
-                          {fuel && s.brand && brands.length > 0 && !s.options.some((o) => brands.includes(o.brand)) && <small className="notes">{t("No apareció {0} en este tramo.", brands.join(t(" ni ")))}</small>}
+                          {fuel && !s.brand && <small className="notes">{t("Sin marca conocida: confirmen que venda {0}.", sells)}</small>}
+                          {need === "gnc" && s.brand && !s.gnc && <small className="notes">{t("El mapa no dice si vende GNC: confírmenlo.")}</small>}
+                          {need === "charging_station" && <small className="notes">{t("Confirmen el conector y que funcione.")}</small>}
+                          {need === "fuel" && s.brand && brands.length > 0 && !s.options.some((o) => brands.includes(o.brand)) && <small className="notes">{t("No apareció {0} en este tramo.", brands.join(t(" ni ")))}</small>}
                           {s.gap > Number(every) + 1 && <small className="notes">{t("Tramo largo: no encontramos otra antes.")}</small>}
                         </span>
                       </label>
@@ -163,7 +181,7 @@ function Services({ road }: { road: Road }) {
       <div className="sheet-foot">
         {found?.length
           ? <button type="button" className="btn btn-primary btn-wide" onClick={add} disabled={!chosen.length || busy}>{busy ? t("Buscando…") : t("Agregar {0}", chosen.length === 1 ? t("1 parada") : t("{0} paradas", chosen.length))}</button>
-          : <button type="button" className="btn btn-primary btn-wide" onClick={find} disabled={busy}>{busy ? t("Buscando…") : fuel ? t("Buscar estaciones") : t("Buscar lugares")}</button>}
+          : <button type="button" className="btn btn-primary btn-wide" onClick={find} disabled={busy}>{busy ? t("Buscando…") : electric && power ? t("Buscar cargadores") : fuel ? t("Buscar estaciones") : t("Buscar lugares")}</button>}
       </div>
     </>
   );
