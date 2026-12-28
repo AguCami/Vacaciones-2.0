@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { collection, doc, setDoc } from "firebase/firestore";
-import { Camera, MapPin, Sparkles, X } from "lucide-react";
+import { FileText, MapPin, Paperclip, Sparkles, X } from "lucide-react";
 import { db } from "../firebase";
-import { readBooking, type Booking } from "../lib/booking";
+import { isPdf, MAX_PDF, readBooking, readPdf, type Booking } from "../lib/booking";
 import type { PlanItem } from "../lib/data";
 import { longDay } from "../lib/dates";
 import { explain } from "../lib/gemini";
@@ -23,27 +23,31 @@ function Import() {
   const { trip, plan, me } = useTripData();
   const close = useCloseSheet();
   const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [file, setFile] = useState<{ data: string; pdf?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<Booking[] | null>(null);
   const [chosen, setChosen] = useState(new Set<number>());
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
+  async function pick(picked: File | undefined) {
+    if (!picked) return;
+    const pdf = isPdf(picked);
+    if (pdf && picked.size > MAX_PDF) return toast(t("Ese PDF pesa más de 10 MB. Probá con una captura de la reserva."));
     try {
-      setPhoto(await shrinkPhoto(file));
+      const data = pdf ? await readPdf(picked) : await shrinkPhoto(picked);
+      if (!data) throw new Error("No es un PDF");
+      setFile({ data, pdf: pdf ? picked.name : undefined });
       setError(null);
     } catch (e) {
-      console.warn("Foto", e);
-      toast(t("No pudimos abrir esa foto. Probá con otra."));
+      console.warn("Archivo", e);
+      toast(pdf ? t("No pudimos abrir ese PDF. Probá con otro.") : t("No pudimos abrir esa foto. Probá con otra."));
     }
   }
   async function read() {
     setBusy(true);
     setError(null);
     try {
-      const list = await readBooking(text.trim(), photo, trip);
+      const list = await readBooking(file ? "" : text.trim(), file?.data ?? null, trip);
       if (list.length) {
         setFound(list);
         // Si ya está en el plan, queda sin tildar.
@@ -102,10 +106,10 @@ function Import() {
   return (
     <form className="sheet-form" onSubmit={(e) => { e.preventDefault(); void read(); }}>
       <div className="sheet-body form">
-        {photo ? (
+        {file ? (
           <>
-            <img className="ticket-photo" src={photo} alt={t("Foto elegida")} />
-            <button type="button" className="btn" onClick={() => setPhoto(null)} disabled={busy}><X size={18} aria-hidden />{t(" Quitar foto")}</button>
+            {file.pdf ? <p className="pdf"><FileText size={24} aria-hidden /><strong>{file.pdf}</strong></p> : <img className="ticket-photo" src={file.data} alt={t("Foto elegida")} />}
+            <button type="button" className="btn" onClick={() => setFile(null)} disabled={busy}><X size={18} aria-hidden />{file.pdf ? t(" Quitar PDF") : t(" Quitar foto")}</button>
           </>
         ) : (
           <>
@@ -113,17 +117,17 @@ function Import() {
               <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={t("El texto del mail o mensaje de Airbnb, Booking, la aerolínea…")} />
             </Field>
             <label className="btn">
-              <Camera size={18} aria-hidden />{t(" Usar una foto o captura")}
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+              <Paperclip size={18} aria-hidden />{t(" Usar un PDF, foto o captura")}
+              <input type="file" accept="image/*,application/pdf,.pdf" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           </>
         )}
-        <p className="muted">{t("Se manda a Google, que puede usarlo para mejorar sus productos. En una foto, tapá nombres, documentos y tarjetas. La foto no queda guardada en Rumbo.")}</p>
+        <p className="muted">{file?.pdf ? t("El PDF se manda completo a Google, con los nombres y datos que tenga, y puede usarlo para mejorar sus productos. No queda guardado en Rumbo.") : t("Se manda a Google, que puede usarlo para mejorar sus productos. En una foto, tapá nombres, documentos y tarjetas. La foto no queda guardada en Rumbo.")}</p>
         {busy && <p role="status">{t("Puede tardar hasta un minuto. No cierres esta ventana.")}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <div className="sheet-foot">
-        <button className="btn btn-primary btn-wide" disabled={busy || (!photo && text.trim().length < 10)}><Sparkles size={20} aria-hidden /> {busy ? t("Leyendo la reserva…") : error ? t("Probar de nuevo") : t("Leer reserva")}</button>
+        <button className="btn btn-primary btn-wide" disabled={busy || (!file && text.trim().length < 10)}><Sparkles size={20} aria-hidden /> {busy ? t("Leyendo la reserva…") : error ? t("Probar de nuevo") : t("Leer reserva")}</button>
       </div>
     </form>
   );

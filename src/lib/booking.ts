@@ -6,14 +6,29 @@ import { kindOrder, normalizeLink } from "./plan";
 
 export type Booking = Pick<PlanItem, "kind" | "title" | "date" | "time" | "place" | "code" | "link" | "notes"> & { /** Para ubicarla en el mapa. */ search: string };
 
+/** Gemini acepta pedidos de hasta 20 MB, y en base64 el archivo crece un tercio. */
+export const MAX_PDF = 10e6;
+export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+/** Lo lee como data URL. Algunos teléfonos no informan el tipo, así que se comprueba el comienzo. */
+export async function readPdf(file: File): Promise<string | null> {
+  const head = await file.slice(0, 1024).text();
+  if (!head.includes("%PDF-")) return null;
+  return new Promise((ok, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => ok(reader.result as string);
+    reader.onerror = () => fail(reader.error);
+    reader.readAsDataURL(new Blob([file], { type: "application/pdf" }));
+  });
+}
+
 /** Lo que Gemini no necesita: se tapa antes de mandarlo. */
 export const hidePrivate = (text: string) => text
   .replace(/[^\s<>()]+@[^\s<>()]+\.[^\s<>()]+/g, "[email]")
   .replace(/(?<![\d/])\d(?:[ -]?\d){12,18}(?![\d/])/g, "[número]");
 
-export function bookingPrompt(text: string, trip: Pick<Trip, "startDate" | "endDate">, hasPhoto: boolean): string {
+export function bookingPrompt(text: string, trip: Pick<Trip, "startDate" | "endDate">, hasFile: boolean): string {
   return [
-    `Extraé las reservas de viaje de ${hasPhoto ? "la foto o captura" : "este mensaje"}: alojamientos, vuelos, traslados, alquiler de auto, excursiones o restaurantes.`,
+    `Extraé las reservas de viaje de ${hasFile ? "el archivo adjunto" : "este mensaje"}: alojamientos, vuelos, traslados, alquiler de auto, excursiones o restaurantes.`,
     `El viaje es del ${trip.startDate} al ${trip.endDate}: usalo solo para saber el año cuando no figura.`,
     "Una entrada por alojamiento, con la fecha y hora de entrada, y la salida (fecha y hora) en notes. Una entrada por cada tramo de vuelo o traslado.",
     `- title: corto, en ${answerIn}. En un alojamiento, su nombre; en un vuelo, número y destino.`,
@@ -45,8 +60,8 @@ export function cleanBookings(raw: unknown, source: string): Booking[] {
     .slice(0, 20);
 }
 
-export async function readBooking(text: string, photo: string | null, trip: Pick<Trip, "startDate" | "endDate">): Promise<Booking[]> {
-  const raw = await askGemini(bookingPrompt(text, trip, Boolean(photo)), photo, (Schema) => Schema.array({
+export async function readBooking(text: string, file: string | null, trip: Pick<Trip, "startDate" | "endDate">): Promise<Booking[]> {
+  const raw = await askGemini(bookingPrompt(text, trip, Boolean(file)), file, (Schema) => Schema.array({
     items: Schema.object({
       properties: {
         kind: Schema.enumString({ enum: kindOrder }), title: Schema.string(), date: Schema.string({ description: "AAAA-MM-DD" }), time: Schema.string({ description: "HH:MM" }),

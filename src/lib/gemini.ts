@@ -14,12 +14,12 @@ async function verifyApp() {
   initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true });
 }
 
-/** Le pregunta a Gemini, con una foto JPEG si hace falta, y devuelve los datos con la forma pedida. Lo que llega es de afuera: hay que revisarlo. */
-export async function askGemini(text: string, photo: string | null, shape: (schema: typeof SchemaType) => SchemaType): Promise<unknown> {
+/** Le pregunta a Gemini, con una foto o un PDF (como data URL) si hace falta, y devuelve los datos con la forma pedida. Lo que llega es de afuera: hay que revisarlo. */
+export async function askGemini(text: string, file: string | null, shape: (schema: typeof SchemaType) => SchemaType): Promise<unknown> {
   // Se descarga recién al usarlo, para que la app siga abriendo rápido.
   const { getAI, getGenerativeModel, GoogleAIBackend, Schema } = await import("firebase/ai");
   await (verified ??= verifyApp());
-  const request = photo ? [text, { inlineData: { mimeType: "image/jpeg", data: photo.slice(photo.indexOf(",") + 1) } } as InlineDataPart] : text;
+  const request = file ? [text, { inlineData: { mimeType: file.slice(5, file.indexOf(";")), data: file.slice(file.indexOf(",") + 1) } } as InlineDataPart] : text;
   const ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: Boolean(siteKey) });
   const generationConfig = { responseMimeType: "application/json", responseSchema: shape(Schema) };
   let failure: unknown;
