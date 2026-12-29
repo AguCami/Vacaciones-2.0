@@ -1,3 +1,4 @@
+import { airWay, beThere, currentJourney, departure, journeys, layover, numberOf, statusLink } from "../../src/lib/flights";
 import { bookingPrompt, cleanBookings, hidePrivate } from "../../src/lib/booking";
 import { brandOf, brandsIn } from "../../src/lib/brands";
 import { carImage } from "../../src/lib/car";
@@ -416,5 +417,51 @@ describe("reservas", () => {
     expect(cleanBookings([{ ...base, link: "https://malo.example/x", time: "25:00", kind: "otro" }], source)[0]).toMatchObject({ link: "", time: "", kind: "actividad" });
     expect(cleanBookings([{ ...base, date: "2027-02-31" }, { ...base, title: "" }, null, 3], source)).toEqual([]);
     expect(cleanBookings({}, source)).toEqual([]);
+  });
+});
+
+describe("vuelos", () => {
+  const AEP = { lat: -34.559, lon: -58.415 }, GRU = { lat: -23.435, lon: -46.473 }, FLN = { lat: -27.67, lon: -48.55 };
+  const item = (o: Partial<PlanItem>): PlanItem => ({ id: "x", kind: "vuelo", title: "Vuelo", date: "2027-01-16", time: "08:00", place: "", lat: null, lon: null, code: "", link: "", notes: "", createdBy: "ana", ...o });
+  const fly = (id: string, from: typeof AEP, to: typeof AEP, date: string, time: string, land: string, landDay = date) =>
+    item({ id, ...from, date, time, flight: { number: "AR1", terminal: "", to: "Llegada", ...to, date: landDay, time: land } });
+  const one = fly("1", AEP, GRU, "2027-01-16", "08:00", "11:00"), two = fly("2", GRU, FLN, "2027-01-16", "13:10", "14:20"), back = fly("3", FLN, AEP, "2027-01-31", "18:00", "20:00");
+  const place = { name: "Bombinhas", lat: -27.15, lon: -48.49 };
+
+  it("junta las escalas y separa la vuelta, aunque sea el mismo día", () => {
+    expect(journeys([one, two, back]).map((j) => j.map((f) => f.id))).toEqual([["1", "2"], ["3"]]);
+    expect(layover(one, two)).toBe(130);
+    const same = fly("4", FLN, AEP, "2027-01-16", "20:00", "22:00");
+    expect(journeys([fly("5", AEP, FLN, "2027-01-16", "08:00", "10:00"), same])).toHaveLength(2);
+    expect(currentJourney(journeys([one, two, back]), "2027-01-17")![0].id).toBe("3");
+    expect(currentJourney([])).toBeUndefined();
+  });
+  it("sigue por tierra hasta el alojamiento o el destino, y no al volver a casa", () => {
+    expect(airWay([one, two], [one, two], place).map((p) => p.id)).toEqual(["1", "2", "2-llegada", "destino"]);
+    const hotel = item({ id: "h", kind: "alojamiento", title: "Hotel", lat: -27.14, lon: -48.5 });
+    expect(airWay([one, two], [one, two, hotel], place).at(-1)!.name).toBe("Hotel");
+    expect(airWay([back], [back, hotel], place).map((p) => p.id)).toEqual(["3", "3-llegada"]);
+    const other = fly("6", { lat: -23.0, lon: -47.13 }, FLN, "2027-01-16", "15:00", "16:00");
+    expect(airWay([one, other], [], place).map((p) => p.id)).toEqual(["1", "1-llegada", "6", "6-llegada", "destino"]);
+    expect(airWay([item({})], [], place)).toEqual([]);
+  });
+  it("cuenta lo que falta y la hora de estar en el aeropuerto", () => {
+    expect(departure(one, new Date("2027-01-16T02:40:00"))).toEqual({ text: "Sale en 5 h 20 min", soon: true });
+    expect(departure(one, new Date("2027-01-10T08:00:00"))!.text).toBe("Faltan 6 días");
+    expect(departure(one, new Date("2027-01-16T08:01:00"))).toBeNull();
+    expect(beThere(one, 2)).toBe("06:00");
+    expect(beThere(item({ time: "01:30" }), 3)).toMatch(/15.*22:30$/);
+  });
+  it("encuentra el número, también en vuelos ya cargados", () => {
+    expect(numberOf(one)).toBe("AR1");
+    expect(numberOf(item({ title: "Vuelo ar 1670 a Bariloche" }))).toBe("AR1670");
+    expect(numberOf(item({ title: "Vuelo a Bariloche" }))).toBe("");
+    expect(statusLink("AR1670")).toContain("q=AR1670+");
+  });
+  it("una reserva trae la llegada solo si es un vuelo", () => {
+    const raw = { kind: "vuelo", title: "AR1670", date: "2027-01-16", time: "22:00", place: "Aeroparque", search: "", code: "", link: "", notes: "", number: "ar 1670", terminal: "A", to: "Florianópolis", searchTo: "FLN", arrivalDate: "2027-01-17", arrivalTime: "00:40" };
+    expect(cleanBookings([raw], "")[0]).toMatchObject({ searchTo: "FLN", flight: { number: "AR1670", terminal: "A", to: "Florianópolis", lat: null, lon: null, date: "2027-01-17", time: "00:40" } });
+    expect(cleanBookings([{ ...raw, arrivalDate: "mañana", arrivalTime: "99:00" }], "")[0].flight).toMatchObject({ date: "2027-01-16", time: "" });
+    expect(cleanBookings([{ ...raw, kind: "alojamiento" }], "")[0].flight).toBeUndefined();
   });
 });

@@ -142,6 +142,19 @@ describe("contenido", () => {
     await assertFails(p({ lat: 120, lon: 0 }));
     await assertFails(p({ lat: "x", lon: "y" }));
   });
+  it("guarda la llegada de un vuelo, y solo en un vuelo", async () => {
+    const flight = { number: "AR1670", terminal: "A", to: "Florianópolis", lat: -27.67, lon: -48.55, date: "2027-01-10", time: "10:40" };
+    const p = (o: object) => setDoc(doc(db("ana"), "trips/t/plan/1"), stop(o));
+    await assertSucceeds(p({ kind: "vuelo" }));
+    await assertSucceeds(p({ kind: "vuelo", flight }));
+    await assertSucceeds(updateDoc(doc(db("ana"), "trips/t/plan/1"), { "flight.lat": -27.6, "flight.lon": -48.5 }));
+    await assertSucceeds(p({ kind: "vuelo", flight: { ...flight, lat: null, lon: null, time: "" } }));
+    await assertFails(p({ flight }));
+    await assertFails(p({ kind: "vuelo", flight: { ...flight, number: "<b>" } }));
+    await assertFails(p({ kind: "vuelo", flight: { ...flight, lon: null } }));
+    await assertFails(p({ kind: "vuelo", flight: { ...flight, otro: 1 } }));
+    await assertFails(p({ kind: "vuelo", flight: "AR1670" }));
+  });
   it("la lista personal es privada incluso para otros miembros", async () => {
     await join("beto", CODE);
     const item = { title: "Pasaporte", done: false, who: "", createdAt: 1 };

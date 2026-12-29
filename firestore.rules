@@ -116,8 +116,16 @@ service cloud.firestore {
       }
 
       match /plan/{id} {
+        // Número, terminal y llegada de un vuelo.
+        function validFlight(f) {
+          return f.keys().hasOnly(['number', 'terminal', 'to', 'lat', 'lon', 'date', 'time'])
+            && f.number is string && f.number.matches('^[A-Z0-9]{0,10}$')
+            && optText(f.terminal, 20) && optText(f.to, 160) && validCoords(f) && day(f.date)
+            && f.time is string && f.time.matches('^([0-9]{2}:[0-9]{2})?$');
+        }
         function valid(d) {
-          return d.keys().hasOnly(['kind', 'title', 'date', 'time', 'place', 'lat', 'lon', 'code', 'link', 'notes', 'createdBy'])
+          return d.keys().hasOnly(['kind', 'title', 'date', 'time', 'place', 'lat', 'lon', 'code', 'link', 'notes', 'createdBy', 'flight'])
+            && (!('flight' in d) || (d.kind == 'vuelo' && validFlight(d.flight)))
             && d.kind in ['vuelo', 'alojamiento', 'traslado', 'comida', 'actividad']
             && text(d.title, 100) && day(d.date)
             && d.time is string && d.time.matches('^([0-9]{2}:[0-9]{2})?$')

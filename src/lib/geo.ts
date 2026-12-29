@@ -270,10 +270,10 @@ export async function route(points: Point[], mode: Mode, signal: AbortSignal): P
   throw failure;
 }
 
-export function formatLeg({ meters, seconds }: Leg): string {
+export const formatLeg = ({ meters, seconds }: Leg) => `${formatTime(seconds)} · ${formatDistance(meters)}`;
+export function formatTime(seconds: number): string {
   const min = Math.max(1, Math.round(seconds / 60));
-  const time = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
-  return `${time} · ${formatDistance(meters)}`;
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 export function formatDistance(meters: number): string {
   if (meters < 950) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;

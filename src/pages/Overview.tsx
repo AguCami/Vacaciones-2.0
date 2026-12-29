@@ -1,8 +1,10 @@
 import { Link } from "react-router";
 import { ChevronRight, Share2 } from "lucide-react";
+import { useNow } from "../components/Flights";
 import { Weather } from "../components/Weather";
 import { inviteLink } from "../lib/data";
 import { countdown, longDay } from "../lib/dates";
+import { beThere, departure } from "../lib/flights";
 import { balances, byCurrency, formatMoney } from "../lib/money";
 import { kinds, nextItem, relativeDay } from "../lib/plan";
 import { share } from "../lib/share";
@@ -13,7 +15,9 @@ export default function Overview() {
   const { trip, me, plan, expenses, packing, personal } = useTripData();
   const base = `/viaje/${trip.id}`;
   const { big, small } = countdown(trip.startDate, trip.endDate);
-  const next = nextItem(plan);
+  const now = useNow();
+  const next = nextItem(plan, now);
+  const out = next?.kind === "vuelo" ? departure(next, now) : null;
   const NextIcon = next && kinds[next.kind].Icon;
   const mine = byCurrency(expenses, trip.currency)
     .map((g) => ({ currency: g.currency, cents: balances(g.expenses)[me.uid] ?? 0 }))
@@ -56,6 +60,7 @@ export default function Overview() {
               <span>
                 <strong>{next.title}</strong>
                 <small>{relativeDay(next.date) ?? longDay(next.date)}{next.time && `, ${next.time}`}{next.place && ` · ${next.place}`}</small>
+                {out && <small><b>{out.text}</b>{out.soon && ` · ${t("En el aeropuerto {0} · internacional {1}", beThere(next, 2), beThere(next, 3))}`}</small>}
               </span>
             </span>
           ) : (

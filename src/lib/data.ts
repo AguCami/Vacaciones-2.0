@@ -6,6 +6,7 @@ import {
 import { db } from "../firebase";
 import type { Car } from "./car";
 import type { Session } from "./auth";
+import type { Flight } from "./flights";
 import type { Expense } from "./money";
 import { t } from "./i18n";
 
@@ -45,6 +46,8 @@ export interface PlanItem extends Coords {
   link: string;
   notes: string;
   createdBy: string;
+  /** Solo en los vuelos. */
+  flight?: Flight;
 }
 export interface PackItem { id: string; title: string; done: boolean; who: string; createdAt: number }
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Car, ExternalLink, Footprints, Fuel, LocateFixed, MapPinPlus, Navigation, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Car, ExternalLink, Footprints, Fuel, LocateFixed, MapPinPlus, Navigation, Pencil, Plane, Plus, RefreshCw } from "lucide-react";
+import { BookingSheet } from "../components/BookingSheet";
+import { FlightPanel } from "../components/Flights";
 import LeafletMap, { type Line, type Pin } from "../components/LeafletMap";
 import { PlanSheet } from "../components/PlanForm";
 import { ServicesSheet } from "../components/ServicesSheet";
@@ -9,6 +11,7 @@ import { Choice } from "../components/ui";
 import { shortDay, today } from "../lib/dates";
 import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
 import { MAX_VIA, type Place, type PlanItem } from "../lib/data";
+import { airWay, currentJourney, journeys } from "../lib/flights";
 import { dayNumber, kinds } from "../lib/plan";
 import { carImage, carOf } from "../lib/car";
 import { along, headsWest, measure, pointAt, roadLength, type Road } from "../lib/road";
@@ -24,10 +27,16 @@ export default function MapPage() {
   const vehicle = carOf(trip);
   const stops = useMemo(() => plan.filter(hasPlace), [plan]);
   const days = [...new Set(stops.map((s) => s.date))];
-  const [chosen, setChosen] = useState(() => (trip.route && today() <= trip.startDate ? "ida" : days.includes(today()) ? today() : (days[0] ?? "todo")));
-  const canGo = owner || !!trip.route;
-  const day = (chosen === "ida" && canGo) || days.includes(chosen) ? chosen : "todo";
+  const flights = useMemo(() => journeys(plan), [plan]);
+  const [chosen, setChosen] = useState(() => ((trip.route || flights.length) && today() <= trip.startDate ? "ida" : days.includes(today()) ? today() : (days[0] ?? "todo")));
+  const day = chosen === "ida" || days.includes(chosen) ? chosen : "todo";
   const going = day === "ida";
+  // En auto o en uno de los vuelos. Si no se eligió, la ruta o el próximo vuelo.
+  const [by, setBy] = useState<string | null>(null);
+  const journey = flights.find((j) => j[0].id === by) ?? (by === "auto" || trip.route ? undefined : currentJourney(flights));
+  const flying = going && !!journey;
+  const [flight, setFlight] = useState<PlanItem | "nuevo" | null>(null);
+  const [booking, setBooking] = useState(false);
   const [via, setVia] = useState<number | "nueva" | null>(null);
   // La ruta queda fija mientras la ventana está abierta: al agregar paradas se recalcula.
   const [services, setServices] = useState<Road | null>(null);
@@ -42,12 +51,13 @@ export default function MapPage() {
   const missing = plan.filter((i) => !hasPlace(i) && (day === "todo" || i.date === day)).length;
   // La salida, las paradas del camino y la llegada.
   const way = useMemo<WayPoint[]>(() => {
+    if (going && journey) return airWay(journey, plan, trip.place).map((p, i, all) => ({ ...p, label: i === 0 ? "A" : i === all.length - 1 ? "B" : String(i) }));
     const r = going ? trip.route : null;
     if (!r) return [];
     return [r.from, ...(r.via ?? []), r.to].filter(isPlaced).map((p, i, all) => ({
       id: `camino-${i}`, kind: "traslado", lat: p.lat, lon: p.lon, name: p.name, label: i === 0 ? "A" : i === all.length - 1 ? "B" : String(i),
     }));
-  }, [going, trip.route]);
+  }, [going, trip.route, journey, plan, trip.place]);
   const pins = useMemo<Pin[]>(() => {
     if (going) return way.map((p) => ({ id: p.id, lat: p.lat, lon: p.lon, label: p.label, title: p.name }));
     const far = day === "todo" ? new Set<string>() : farFlights(shown);
@@ -57,7 +67,7 @@ export default function MapPage() {
   const total = [...legs.values()].reduce((sum, l) => ({ meters: sum.meters + l.meters, seconds: sum.seconds + l.seconds }), { meters: 0, seconds: 0 });
 
   // Solo con la ruta real: sobre la línea directa, el auto iría por el mar.
-  const road = useMemo(() => (going && status === "ready" && way.length > 1 && lines[0] ? measure(lines[0].points) : null), [going, status, way, lines]);
+  const road = useMemo(() => (going && !flying && status === "ready" && way.length > 1 && lines[0] ? measure(lines[0].points) : null), [going, flying, status, way, lines]);
   const drive = useDrive(road);
   const left = drive.live && road ? Math.max(0, 1 - drive.km / roadLength(road)) : null;
 
@@ -78,15 +88,25 @@ export default function MapPage() {
     );
   }
 
+  const switcher = flights.length > 0 && (trip.route || owner || flights.length > 1) && (
+    <Choice
+      label={t("Cómo viajan")} value={journey ? journey[0].id : "auto"} onChange={(v) => { setBy(v); setSelected(null); }}
+      options={[
+        ...(trip.route || owner ? [{ value: "auto", label: t("Auto"), icon: <Car size={16} aria-hidden /> }] : []),
+        ...flights.map((j) => ({ value: j[0].id, label: shortDay(j[0].date), icon: <Plane size={16} aria-label={t("Vuelo")} /> })),
+      ]}
+    />
+  );
+
   return (
     <main className="map-page">
       <h2 className="sr-only">{t("Mapa del viaje")}</h2>
-      {(canGo || days.length > 0) && <div className="map-bar">
+      <div className="map-bar">
           <Choice
             label={t("Día")} value={day} onChange={(d) => { setChosen(d); setSelected(null); }}
-            options={[...(canGo ? [{ value: "ida", label: t("Cómo llegar") }] : []), ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? t("Todo el viaje") : t("En destino") }] : [])]}
+            options={[{ value: "ida", label: t("Cómo llegar") }, ...days.map((d) => ({ value: d, label: dayNumber(trip, d) ?? shortDay(d) })), ...(days.length !== 1 ? [{ value: "todo", label: days.length ? t("Todo el viaje") : t("En destino") }] : [])]}
           />
-      </div>}
+      </div>
 
       <div className="map-area">
         <LeafletMap
@@ -106,8 +126,14 @@ export default function MapPage() {
       </div>
 
       {going ? (
-        way.length > 1 ? (
+        flying ? (
+          <FlightPanel
+            trip={journey} way={way} legs={legs} routing={status === "busy"} selected={selected} onSelect={setSelected} onAdd={() => setFlight("nuevo")} onEdit={setFlight}
+            cardRef={(ids) => (el) => ids.forEach((id) => { if (el) cards.current.set(id, el); else cards.current.delete(id); })}
+          >{switcher}</FlightPanel>
+        ) : way.length > 1 ? (
           <section className="map-panel trek" aria-label={t("Cómo llegar")}>
+            {switcher}
             <div className="map-summary">
               <p role="status">
                 {status === "busy" ? t("Calculando la ruta…")
@@ -151,8 +177,12 @@ export default function MapPage() {
           </section>
         ) : (
           <div className="map-empty">
-            <p><strong>{t("¿Desde dónde salen?")}</strong>{t(" Marcá la ruta hasta {0} y la ve todo el grupo.", trip.place.name)}</p>
-            <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden />{t(" Marcar la ruta")}</button>
+            {switcher}
+            <p><strong>{t("¿Cómo viajan?")}</strong>{owner ? t(" Marcá la ruta en auto hasta {0} o cargá los vuelos. Lo ve todo el grupo.", trip.place.name) : t(" Cargá los vuelos y los ve todo el grupo. La ruta en auto la marca quien creó el viaje.")}</p>
+            <div className="actions">
+              {owner && <button type="button" className="btn btn-primary" onClick={() => setEditingTrek(true)}><Car size={20} aria-hidden />{t(" Marcar la ruta")}</button>}
+              <button type="button" className="btn" onClick={() => setFlight("nuevo")}><Plane size={20} aria-hidden />{t(" Cargar un vuelo")}</button>
+            </div>
           </div>
         )
       ) : stops.length === 0 ? (
@@ -210,7 +240,9 @@ export default function MapPage() {
       )}
       {services && <ServicesSheet road={services} onClose={() => setServices(null)} />}
       {via != null && <ViaSheet index={via === "nueva" ? undefined : via} onClose={() => setVia(null)} />}
-      {editingTrek && <TrekSheet onClose={() => setEditingTrek(false)} />}
+      {editingTrek && <TrekSheet onClose={() => setEditingTrek(false)} onFlight={() => { setEditingTrek(false); setFlight("nuevo"); }} />}
+      {flight && <PlanSheet item={flight === "nuevo" ? undefined : flight} kind="vuelo" onClose={() => setFlight(null)} onImport={flight === "nuevo" ? () => { setFlight(null); setBooking(true); } : undefined} />}
+      {booking && <BookingSheet onClose={() => setBooking(false)} />}
       {adding && <PlanSheet date={day === "todo" ? undefined : day} onClose={() => setAdding(false)} />}
     </main>
   );
@@ -313,7 +345,7 @@ function useRoutes(stops: RoutePoint[], mode: Mode) {
         s.slice(1).forEach((p, i) => lines.push({ points: pair(s[i], p), dashed: true }));
       }
       const from = sections[n - 1]?.at(-1);
-      if (from) lines.push({ points: pair(from, s[0]), dashed: true });
+      if (from) lines.push({ points: pair(from, s[0]), flight: true });
     });
     const failed = sections.some((s, n) => s.length > 1 && n < paths.length && !paths[n]);
     const status: "busy" | "ready" | "error" = sections.length && !(current && state.done) ? "busy" : failed ? "error" : "ready";

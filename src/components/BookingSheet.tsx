@@ -4,7 +4,7 @@ import { FileText, MapPin, Paperclip, Sparkles, X } from "lucide-react";
 import { db } from "../firebase";
 import { isPdf, MAX_PDF, readBooking, readPdf, type Booking } from "../lib/booking";
 import type { PlanItem } from "../lib/data";
-import { longDay } from "../lib/dates";
+import { longDay, shortDay } from "../lib/dates";
 import { explain } from "../lib/gemini";
 import { t } from "../lib/i18n";
 import { locate } from "../lib/locate";
@@ -61,11 +61,11 @@ function Import() {
   }
   function add() {
     const path = `trips/${trip.id}/plan`;
-    const saved = found!.filter((_, i) => chosen.has(i)).map(({ search, ...b }) => {
+    const saved = found!.filter((_, i) => chosen.has(i)).flatMap(({ search, searchTo, ...b }) => {
       const ref = doc(collection(db, path));
       const data: Omit<PlanItem, "id"> = { ...b, lat: null, lon: null, createdBy: me.uid };
       save(setDoc(ref, data));
-      return { ref, search, kind: b.kind };
+      return [{ ref, search, kind: b.kind }, { ref, search: searchTo ?? "", kind: b.kind, to: true }];
     });
     void locate(saved.filter((s) => s.search), trip);
     toast(t("Listo, ya está en el plan. Tocala para corregir algo."));
@@ -85,8 +85,9 @@ function Import() {
                 <input type="checkbox" checked={chosen.has(i)} onChange={() => toggle(i)} />
                 <span className="stop-text">
                   <strong><Icon size={16} aria-label={label} /> {b.title}</strong>
-                  <small><b className="time">{longDay(b.date)}{b.time && ` · ${b.time}`}</b></small>
+                  <small><b className="time">{longDay(b.date)}{b.time && ` · ${b.time}`}{b.flight?.time && ` → ${b.flight.date !== b.date ? `${shortDay(b.flight.date)}, ` : ""}${b.flight.time}`}</b></small>
                   {b.place && <small><MapPin size={14} aria-hidden /> {b.place}</small>}
+                  {b.flight?.to && <small>{[t("Llega a {0}", b.flight.to), b.flight.terminal && t("Terminal {0}", b.flight.terminal)].filter(Boolean).join(" · ")}</small>}
                   {b.code && <small>{t("Código: {0}", b.code)}</small>}
                   {b.notes && <small className="notes">{b.notes}</small>}
                   {repeated(b, plan) && <small className="notes">{t("Parece que ya está en el plan.")}</small>}

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { CalendarDays, Copy, ExternalLink, FileText, MapPin, Navigation, Plus, Sparkles } from "lucide-react";
 import { BookingSheet } from "../components/BookingSheet";
+import { flightTimes, StatusLink } from "../components/Flights";
 import { IdeasSheet } from "../components/IdeasSheet";
 import { PlanSheet } from "../components/PlanForm";
 import { Choice, Empty } from "../components/ui";
 import type { PlanItem } from "../lib/data";
 import { longDay } from "../lib/dates";
+import { numberOf } from "../lib/flights";
 import { hasPlace, wazeLink } from "../lib/geo";
 import { dayNumber, isBooking, kinds } from "../lib/plan";
 import { openDays } from "../lib/ideas";
@@ -72,13 +74,15 @@ function Row({ item, onEdit }: { item: PlanItem; onEdit: () => void }) {
         <span className="stop-text">
           <strong>{item.title}</strong>
           {(item.time || item.place) && (
-            <small>{item.time && <b className="time">{item.time}</b>}{item.place && <><MapPin size={14} aria-hidden /> {item.place}</>}</small>
+            <small>{item.time && <b className="time">{item.kind === "vuelo" ? flightTimes(item) : item.time}</b>}{item.place && <><MapPin size={14} aria-hidden /> {item.place}</>}</small>
           )}
+          {item.flight?.to && <small>{[t("Llega a {0}", item.flight.to), item.flight.terminal && t("Terminal {0}", item.flight.terminal)].filter(Boolean).join(" · ")}</small>}
           {item.notes && <small className="notes">{item.notes}</small>}
         </span>
       </button>
-      {(item.code || item.link || hasPlace(item)) && (
+      {(item.code || item.link || hasPlace(item) || (item.kind === "vuelo" && numberOf(item))) && (
         <div className="stop-actions">
+          {item.kind === "vuelo" && <StatusLink item={item} />}
           {item.code && (
             <button type="button" className="mini" onClick={() => copy(item.code, t("Código copiado"))} aria-label={t("Copiar código {0}", item.code)}>
               <code>{item.code}</code><Copy size={14} aria-hidden />

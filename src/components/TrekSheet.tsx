@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Plane } from "lucide-react";
 import { MAX_VIA, setRoute, type Place, type Route } from "../lib/data";
 import { bestSlot, searchCities, searchPlaces, type Point } from "../lib/geo";
 import { save } from "../lib/toast";
@@ -10,11 +11,11 @@ import { t } from "../lib/i18n";
 const clean = (p: Place): Place => ({ name: p.name.trim(), lat: p.lat, lon: p.lon });
 
 /** Cómo llegar: lo define quien creó el viaje y lo ve todo el grupo. */
-export function TrekSheet({ onClose }: { onClose: () => void }) {
-  return <Sheet title={t("Cómo llegar")} onClose={onClose}><TrekForm /></Sheet>;
+export function TrekSheet({ onClose, onFlight }: { onClose: () => void; onFlight: () => void }) {
+  return <Sheet title={t("Cómo llegar")} onClose={onClose}><TrekForm onFlight={onFlight} /></Sheet>;
 }
 
-function TrekForm() {
+function TrekForm({ onFlight }: { onFlight: () => void }) {
   const { trip } = useTripData();
   const close = useCloseSheet();
   const [from, setFrom] = useState<Place>(trip.route?.from ?? { name: "", lat: null, lon: null });
@@ -53,6 +54,7 @@ function TrekForm() {
   return (
     <form className="sheet-form" onSubmit={submit}>
       <div className="sheet-body form">
+        <button type="button" className="link-btn" onClick={onFlight}><Plane size={16} aria-hidden />{t(" ¿Van en avión? Cargá el vuelo")}</button>
         <PlaceField label={t("Salen de")} placeholder={t("Ciudad o dirección")} value={from} onChange={(p) => { setFrom(p); setError(false); }} search={searchCities} live required />
         <PlaceField label={t("Llegan a")} placeholder={t("Ciudad o dirección")} value={to} onChange={(p) => { setTo(p); setError(false); }} search={searchPlaces} pickFrom={near} required />
         {trip.route && <button type="button" className="link-btn" onClick={() => { save(setRoute(trip, null)); close(); }}>{t("Quitar la ruta")}</button>}
