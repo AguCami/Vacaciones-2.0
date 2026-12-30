@@ -1,5 +1,5 @@
 import type { PlanItem, PlanKind, Trip } from "./data";
-import { addDays } from "./dates";
+import { addDays, longDay } from "./dates";
 import { cleanNumber } from "./flights";
 import { askGemini } from "./gemini";
 import { answerIn } from "./i18n";
@@ -32,7 +32,7 @@ export function bookingPrompt(text: string, trip: Pick<Trip, "startDate" | "endD
     `Extraé las reservas de viaje de ${hasFile ? "el archivo adjunto" : "este mensaje"}: alojamientos, vuelos, traslados, alquiler de auto, excursiones o restaurantes.`,
     `El viaje es del ${trip.startDate} al ${trip.endDate}: usalo solo para saber el año cuando no figura.`,
     "Una entrada por alojamiento, con la fecha y hora de entrada, y la salida (fecha y hora) en notes. Una entrada por cada tramo de vuelo o traslado.",
-    `- title: corto, en ${answerIn}. En un alojamiento, su nombre; en un vuelo, número y destino.`,
+    `- title: corto, en ${answerIn}. En un alojamiento, su nombre o, si no figura, "Alojamiento en" y la ciudad, nunca la ciudad sola; en un vuelo, número y destino.`,
     "- date: AAAA-MM-DD. time: HH:MM en 24 horas, vacío si no figura.",
     "- place: la dirección o el lugar tal como figura; en un vuelo, el aeropuerto de salida.",
     "- search: ese lugar como se buscaría en un mapa, con ciudad y país. Vacío si no se sabe.",
@@ -59,7 +59,8 @@ export function cleanBookings(raw: unknown, source: string): Booking[] {
         kind: kindOrder.includes(r?.kind) ? (r.kind as PlanKind) : "actividad", title: text(r?.title, 100), date,
         time: hour(r?.time), place: text(r?.place, 160), search: text(r?.search, 200), code: text(r?.code, 60),
         // Un link vale solo si estaba en el mensaje: Gemini podría inventar uno.
-        link: link && source.includes(link) ? normalizeLink(link) ?? "" : "", notes: text(r?.notes, 1000),
+        link: link && source.includes(link) ? normalizeLink(link) ?? "" : "", // Una fecha como 2027-01-30 se lee mejor escrita.
+        notes: text(r?.notes, 900).replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => (isDay(d) ? longDay(d) : d)).slice(0, 1000),
         ...(flies && { searchTo: text(r?.searchTo, 200), flight: { number, to, terminal: text(r?.terminal, 20), lat: null, lon: null, date: isDay(landing) ? landing : date, time: hour(r?.arrivalTime) } }),
       };
     })

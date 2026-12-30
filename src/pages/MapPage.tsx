@@ -12,7 +12,7 @@ import { shortDay, today } from "../lib/dates";
 import { distance, farFlights, formatDistance, formatLeg, googleLink, hasPlace, roadSections, route, wazeLink, type Leg, type Mode, type Path, type Point } from "../lib/geo";
 import { MAX_VIA, type Place, type PlanItem } from "../lib/data";
 import { airWay, currentJourney, journeys } from "../lib/flights";
-import { dayNumber, kinds } from "../lib/plan";
+import { dayNumber, kinds, repeatedStays } from "../lib/plan";
 import { carImage, carOf } from "../lib/car";
 import { along, headsWest, measure, pointAt, roadLength, type Road } from "../lib/road";
 import { toast } from "../lib/toast";
@@ -25,7 +25,8 @@ export default function MapPage() {
   const { me: user, trip, plan } = useTripData();
   const owner = trip.ownerId === user.uid;
   const vehicle = carOf(trip);
-  const stops = useMemo(() => plan.filter(hasPlace), [plan]);
+  // Una idea de "check-in" que repite el alojamiento agregaría una ruta entre dos puntos que son el mismo.
+  const stops = useMemo(() => { const again = repeatedStays(plan); return plan.filter(hasPlace).filter((i) => !again.get(i.id) || !hasPlace(again.get(i.id)!)); }, [plan]);
   const days = [...new Set(stops.map((s) => s.date))];
   const flights = useMemo(() => journeys(plan), [plan]);
   const [chosen, setChosen] = useState(() => ((trip.route || flights.length) && today() <= trip.startDate ? "ida" : days.includes(today()) ? today() : (days[0] ?? "todo")));

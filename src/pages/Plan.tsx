@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { CalendarDays, Copy, ExternalLink, FileText, MapPin, Navigation, Plus, Sparkles } from "lucide-react";
+import { deleteDoc, doc } from "firebase/firestore";
+import { CalendarDays, Copy, ExternalLink, FileText, MapPin, Navigation, Plus, Sparkles, Trash2 } from "lucide-react";
+import { db } from "../firebase";
+import { save } from "../lib/toast";
 import { BookingSheet } from "../components/BookingSheet";
 import { flightTimes, StatusLink } from "../components/Flights";
 import { IdeasSheet } from "../components/IdeasSheet";
@@ -9,7 +12,7 @@ import type { PlanItem } from "../lib/data";
 import { longDay } from "../lib/dates";
 import { numberOf } from "../lib/flights";
 import { hasPlace, wazeLink } from "../lib/geo";
-import { dayNumber, isBooking, kinds } from "../lib/plan";
+import { dayNumber, isBooking, kinds, repeatedStays } from "../lib/plan";
 import { openDays } from "../lib/ideas";
 import { copy } from "../lib/share";
 import { useTripData } from "./TripLayout";
@@ -29,6 +32,7 @@ export default function Plan() {
   );
   const shown = view === "todo" ? plan : plan.filter(isBooking);
   const days = groupByDate(shown);
+  const again = repeatedStays(plan);
 
   return (
     <main className="page page-fab">
@@ -44,7 +48,7 @@ export default function Plan() {
         <section key={date} className="day">
           <h2 className="day-head">{dayNumber(trip, date) && <span className="day-tag">{dayNumber(trip, date)}</span>}{longDay(date)}</h2>
           <ul className="timeline">
-            {items.map((i) => <Row key={i.id} item={i} onEdit={() => setEditing(i)} />)}
+            {items.map((i) => <Row key={i.id} item={i} repeats={again.get(i.id)} onDelete={() => save(deleteDoc(doc(db, `trips/${trip.id}/plan`, i.id)), t("No se pudo borrar. Probá de nuevo."))} onEdit={() => setEditing(i)} />)}
           </ul>
         </section>
       ))}
@@ -65,7 +69,7 @@ function groupByDate(items: PlanItem[]): [string, PlanItem[]][] {
   return [...out];
 }
 
-function Row({ item, onEdit }: { item: PlanItem; onEdit: () => void }) {
+function Row({ item, repeats, onEdit, onDelete }: { item: PlanItem; repeats?: PlanItem; onEdit: () => void; onDelete: () => void }) {
   const { Icon, label } = kinds[item.kind];
   return (
     <li className="stop">
@@ -80,7 +84,13 @@ function Row({ item, onEdit }: { item: PlanItem; onEdit: () => void }) {
           {item.notes && <small className="notes">{item.notes}</small>}
         </span>
       </button>
-      {(item.code || item.link || hasPlace(item) || (item.kind === "vuelo" && numberOf(item))) && (
+      {repeats && (
+        <div className="stop-actions">
+          <small className="repeated">{t("Repite el alojamiento «{0}».", repeats.title)}</small>
+          <button type="button" className="mini" onClick={onDelete} aria-label={t("Borrar repetido: {0}", item.title)}><Trash2 size={14} aria-hidden />{t(" Borrar repetido")}</button>
+        </div>
+      )}
+      {!repeats && (item.code || item.link || hasPlace(item) || (item.kind === "vuelo" && numberOf(item))) && (
         <div className="stop-actions">
           {item.kind === "vuelo" && <StatusLink item={item} />}
           {item.code && (

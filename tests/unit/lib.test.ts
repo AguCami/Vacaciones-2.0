@@ -13,7 +13,7 @@ import { countdown, daysBetween, range } from "../../src/lib/dates";
 import { bestSlot, decode, googleLink, distance, farFlights, formatLeg, roadSections, searchCities, wazeLink, type Stop } from "../../src/lib/geo";
 import { explain } from "../../src/lib/gemini";
 import { cleanIdeas, ideasPrompt, openDays } from "../../src/lib/ideas";
-import { nextItem, normalizeLink } from "../../src/lib/plan";
+import { nextItem, normalizeLink, repeatedStays } from "../../src/lib/plan";
 import { cleanTicket } from "../../src/lib/ticket";
 import { sky } from "../../src/lib/weather";
 import type { PlanItem } from "../../src/lib/data";
@@ -463,5 +463,22 @@ describe("vuelos", () => {
     expect(cleanBookings([raw], "")[0]).toMatchObject({ searchTo: "FLN", flight: { number: "AR1670", terminal: "A", to: "Florianópolis", lat: null, lon: null, date: "2027-01-17", time: "00:40" } });
     expect(cleanBookings([{ ...raw, arrivalDate: "mañana", arrivalTime: "99:00" }], "")[0].flight).toMatchObject({ date: "2027-01-16", time: "" });
     expect(cleanBookings([{ ...raw, kind: "alojamiento" }], "")[0].flight).toBeUndefined();
+  });
+});
+
+describe("check-in repetido", () => {
+  const item = (id: string, o: Partial<PlanItem>): PlanItem => ({ id, kind: "actividad", title: "x", date: "2027-01-17", time: "15:00", place: "", lat: null, lon: null, code: "", link: "", notes: "", createdBy: "ana", ...o });
+  const stay = item("casa", { kind: "alojamiento", title: "Bombinhas", code: "HM1" });
+  it("detecta la idea que repite el alojamiento de ese día", () => {
+    const idea = item("idea", { title: "Llegada y check-in al alojamiento" });
+    expect(repeatedStays([stay, idea]).get("idea")).toBe(stay);
+    expect(repeatedStays([idea]).size).toBe(0);
+    expect(repeatedStays([stay, { ...idea, date: "2027-01-18" }, item("2", { title: "Llegada al mirador" }), item("3", { title: "Check-in", code: "Z" })]).size).toBe(0);
+  });
+  it("las ideas no traen llegadas ni salidas, y las notas no traen fechas en crudo", () => {
+    const idea = (title: string) => ({ kind: "actividad", title, date: "2027-01-17", time: "08:00", place: "", search: "", notes: "" });
+    const out = cleanIdeas(["Llegada y check-in al alojamiento", "Salida desde la reserva de São Gabriel", "Salida en barco", "Playa de Bombas"].map(idea), ["2027-01-17"]);
+    expect(out.map((i) => i.title)).toEqual(["Salida en barco", "Playa de Bombas"]);
+    expect(cleanBookings([{ kind: "alojamiento", title: "Casa", date: "2027-01-17", notes: "Salida: 2027-01-30 a las 10:00." }], "")[0].notes).toBe("Salida: sábado, 30 de enero a las 10:00.");
   });
 });

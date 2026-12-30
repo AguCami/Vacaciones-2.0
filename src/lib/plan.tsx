@@ -15,6 +15,18 @@ export const kindOrder: PlanKind[] = ["actividad", "comida", "alojamiento", "vue
 /** Lo que hay que tener a mano: vuelos, alojamientos y todo lo que tenga código. */
 export const isBooking = (i: PlanItem) => i.kind === "vuelo" || i.kind === "alojamiento" || i.code !== "";
 
+const CHECK_IN = /\bcheck.?in\b|^(llegada|chegada|arrival)\b.*(alojamiento|alojamento|hospedaje|hospedagem|hotel|accommodation|lodging)/i;
+/** Ideas de "llegada y check-in" que repiten un alojamiento cargado para ese día. Lo que tiene código o link no se toca. */
+export function repeatedStays(plan: PlanItem[]): Map<string, PlanItem> {
+  const out = new Map<string, PlanItem>();
+  for (const i of plan) {
+    if (i.kind !== "actividad" || i.code || i.link || !CHECK_IN.test(i.title)) continue;
+    const stay = plan.find((s) => s.kind === "alojamiento" && s.date === i.date);
+    if (stay) out.set(i.id, stay);
+  }
+  return out;
+}
+
 export function dayNumber(trip: Trip, date: string): string | null {
   return date >= trip.startDate && date <= trip.endDate ? t("Día {0}", daysBetween(trip.startDate, date) + 1) : null;
 }
